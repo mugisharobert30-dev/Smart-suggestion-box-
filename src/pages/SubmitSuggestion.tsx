@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Send, AlertCircle } from 'lucide-react'
+import { Send, AlertCircle, MessageSquarePlus, PenLine, ListFilter, UserRound } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { generateReferenceNumber, suggestCategory } from '../utils/helpers'
+import PageHeader from '../components/PageHeader'
+import { generateReferenceNumber } from '../utils/helpers'
 import { CATEGORY_LABELS } from '../types'
 import type { SuggestionCategory } from '../types'
 
@@ -19,30 +20,9 @@ export default function SubmitSuggestion() {
   const [showIdentity, setShowIdentity] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [suggestedCategory, setSuggestedCategory] = useState<string>('')
 
   const handleDescriptionChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const description = e.target.value
-    setFormData({ ...formData, description })
-    
-    if (description.length > 10) {
-      const suggested = suggestCategory(description)
-      if (suggested !== formData.category) {
-        setSuggestedCategory(CATEGORY_LABELS[suggested as SuggestionCategory])
-      }
-    }
-  }
-
-  const applySuggestedCategory = () => {
-    if (suggestedCategory) {
-      const categoryKey = Object.entries(CATEGORY_LABELS).find(
-        ([, label]) => label === suggestedCategory
-      )?.[0] as SuggestionCategory
-      if (categoryKey) {
-        setFormData({ ...formData, category: categoryKey })
-        setSuggestedCategory('')
-      }
-    }
+    setFormData({ ...formData, description: e.target.value })
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -79,11 +59,11 @@ export default function SubmitSuggestion() {
 
       if (submitError) throw submitError
 
-      navigate('/submit/success', { 
-        state: { 
+      navigate('/submit/success', {
+        state: {
           referenceNumber,
-          title: formData.title 
-        } 
+          title: formData.title
+        }
       })
     } catch (err: any) {
       setError(err.message || 'An error occurred while submitting')
@@ -93,82 +73,94 @@ export default function SubmitSuggestion() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-6 sm:py-8">
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
-          <div className="mb-6">
-            <h1 className="text-2xl font-bold text-gray-900 mb-2">Submit a Suggestion</h1>
-            <p className="text-gray-600">
-              Share your ideas to help improve the company. All fields marked with * are required.
-            </p>
+    <main className="page page--portal py-8 sm:py-10">
+      <PageHeader
+        icon={MessageSquarePlus}
+        eyebrow="New Submission"
+        title="Submit a Suggestion"
+        subtitle="Share your ideas to help improve the company. All fields marked with * are required."
+      />
+
+      <div className="card">
+        {error && (
+          <div className="alert alert--error mb-6">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            <p>{error}</p>
           </div>
+        )}
 
-          {error && (
-            <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-md flex items-start">
-              <AlertCircle className="h-5 w-5 text-red-400 mr-2 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-red-700">{error}</p>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div>
-              <label htmlFor="title" className="block text-sm font-medium text-gray-700 mb-1">
-                Suggestion Title *
-              </label>
-              <input
-                type="text"
-                id="title"
-                value={formData.title}
-                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Brief summary of your suggestion"
-                maxLength={100}
-                required
-              />
-              <p className="text-xs text-gray-500 mt-1">{formData.title.length}/100 characters</p>
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <section>
+            <div className="mb-4 flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                <PenLine className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="section-title">Your Suggestion</h2>
+                <p className="page-subtitle">Tell us what you would like to improve and why it matters.</p>
+              </div>
             </div>
 
-            <div>
-              <label htmlFor="description" className="block text-sm font-medium text-gray-700 mb-1">
-                Description *
-              </label>
-              <textarea
-                id="description"
-                value={formData.description}
-                onChange={handleDescriptionChange}
-                rows={6}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Provide detailed explanation of your suggestion..."
-                required
-              />
-            </div>
-
-            {suggestedCategory && formData.description.length > 10 && (
-              <div className="p-3 bg-blue-50 border border-blue-200 rounded-md">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm text-blue-700">
-                    <span className="font-medium">Smart suggestion:</span> We think this might be related to "{suggestedCategory}"
-                  </p>
-                  <button
-                    type="button"
-                    onClick={applySuggestedCategory}
-                    className="text-sm text-blue-600 hover:text-blue-700 font-medium"
-                  >
-                    Apply
-                  </button>
+            <div className="space-y-4">
+              <div>
+                <label htmlFor="title" className="form-label">
+                  Suggestion Title *
+                </label>
+                <input
+                  type="text"
+                  id="title"
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  className="form-input"
+                  placeholder="Brief summary of your suggestion"
+                  maxLength={100}
+                  required
+                />
+                <div className="mt-1.5 flex items-center justify-between text-xs text-slate-400">
+                  <span>A short, clear summary works best</span>
+                  <span>{formData.title.length}/100</span>
                 </div>
               </div>
-            )}
+
+              <div>
+                <label htmlFor="description" className="form-label">
+                  Description *
+                </label>
+                <textarea
+                  id="description"
+                  value={formData.description}
+                  onChange={handleDescriptionChange}
+                  rows={6}
+                  className="form-input"
+                  placeholder="Provide detailed explanation of your suggestion..."
+                  required
+                />
+              </div>
+            </div>
+          </section>
+
+          <div className="border-t border-slate-200/80" />
+
+          <section>
+            <div className="mb-4 flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                <ListFilter className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="section-title">Category</h2>
+                <p className="page-subtitle">Choose the area your suggestion belongs to.</p>
+              </div>
+            </div>
 
             <div>
-              <label htmlFor="category" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="category" className="form-label">
                 Category *
               </label>
               <select
                 id="category"
                 value={formData.category}
                 onChange={(e) => setFormData({ ...formData, category: e.target.value as SuggestionCategory })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="form-input"
                 required
               >
                 <option value="">Select a category</option>
@@ -179,25 +171,43 @@ export default function SubmitSuggestion() {
                 ))}
               </select>
             </div>
+          </section>
 
-            <div className="p-4 bg-gray-50 border border-gray-200 rounded-md">
-              <p className="text-sm text-gray-700 mb-2">
-                Submitting anonymously by default. Your identity will not be shown to management.
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowIdentity(!showIdentity)}
-                className="text-sm text-blue-600 hover:text-blue-700 font-medium"
-              >
-                {showIdentity ? 'Hide my information' : "I'd like to provide my identity (optional)"}
-              </button>
+          <div className="border-t border-slate-200/80" />
+
+          <section>
+            <div className="mb-4 flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                <UserRound className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="section-title">Identity</h2>
+                <p className="page-subtitle">You can share your details or stay completely anonymous.</p>
+              </div>
+            </div>
+
+            <div className="card card--subtle">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-[13px] font-semibold text-slate-700">Anonymous submission</p>
+                  <p className="page-subtitle mt-1">
+                    Your identity will not be shown to management.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowIdentity(!showIdentity)}
+                  className="btn btn-secondary shrink-0"
+                >
+                  {showIdentity ? 'Hide my information' : "I'd like to provide my identity (optional)"}
+                </button>
+              </div>
             </div>
 
             {showIdentity && (
-              <div className="space-y-4 p-4 bg-white border border-gray-300 rounded-md">
-                <p className="text-sm font-medium text-gray-700">Your Information (Optional)</p>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="submitterName" className="block text-sm font-medium text-gray-700 mb-1">
+                  <label htmlFor="submitterName" className="form-label">
                     Full Name
                   </label>
                   <input
@@ -205,12 +215,12 @@ export default function SubmitSuggestion() {
                     id="submitterName"
                     value={formData.submitterName}
                     onChange={(e) => setFormData({ ...formData, submitterName: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="form-input"
                     placeholder="Enter your full name (optional)"
                   />
                 </div>
                 <div>
-                  <label htmlFor="submitterEmail" className="block text-sm font-medium text-gray-700 mb-1">
+                  <label htmlFor="submitterEmail" className="form-label">
                     Email Address
                   </label>
                   <input
@@ -218,30 +228,35 @@ export default function SubmitSuggestion() {
                     id="submitterEmail"
                     value={formData.submitterEmail}
                     onChange={(e) => setFormData({ ...formData, submitterEmail: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="form-input"
                     placeholder="Enter your email (optional)"
                   />
                 </div>
               </div>
             )}
+          </section>
 
+          <div className="flex flex-col gap-3 border-t border-slate-200/80 pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="page-subtitle">
+              Your suggestion will be reviewed by management and can be tracked with a reference number.
+            </p>
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn btn-primary sm:min-w-[200px]"
             >
               {loading ? (
                 'Submitting...'
               ) : (
                 <>
-                  <Send className="h-4 w-4 mr-2" />
+                  <Send className="h-4 w-4" />
                   Submit Suggestion
                 </>
               )}
             </button>
-          </form>
-        </div>
+          </div>
+        </form>
       </div>
-    </div>
+    </main>
   )
 }

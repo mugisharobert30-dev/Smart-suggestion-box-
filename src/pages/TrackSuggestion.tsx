@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Search, Clock, CheckCircle, XCircle, AlertCircle } from 'lucide-react'
+import { Search, Clock, CheckCircle, XCircle, AlertCircle, MessageSquare, UserRound, ShieldCheck, Star } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import PageHeader from '../components/PageHeader'
 import { formatDate } from '../utils/helpers'
 import { CATEGORY_LABELS, STATUS_LABELS, STATUS_COLORS } from '../types'
 
@@ -83,174 +84,256 @@ export default function TrackSuggestion() {
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'submitted':
-        return <Clock className="h-5 w-5 text-gray-500" />
+        return <Clock className="h-5 w-5 text-slate-500" />
       case 'under_review':
-        return <AlertCircle className="h-5 w-5 text-yellow-500" />
+        return <AlertCircle className="h-5 w-5 text-amber-500" />
       case 'accepted':
       case 'in_progress':
         return <CheckCircle className="h-5 w-5 text-blue-500" />
       case 'rejected':
-        return <XCircle className="h-5 w-5 text-red-500" />
+        return <XCircle className="h-5 w-5 text-rose-500" />
       default:
-        return <Clock className="h-5 w-5 text-gray-500" />
+        return <Clock className="h-5 w-5 text-slate-500" />
     }
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-6 sm:py-8">
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="mb-6">
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">Track Your Suggestion</h1>
-          <p className="text-gray-600">
-            Enter your reference number to check the status and responses
-          </p>
+    <main className="page page--portal py-8 sm:py-10">
+      <PageHeader
+        icon={Search}
+        eyebrow="Status Check"
+        title="Track Your Suggestion"
+        subtitle="Enter your reference number to check the status and responses"
+      />
+
+      <div className="card">
+        <div className="mb-4 flex items-start gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+            <Search className="h-4 w-4" />
+          </span>
+          <div>
+            <h2 className="section-title">Find your suggestion</h2>
+            <p className="page-subtitle">
+              Use the reference number from your submission confirmation.
+            </p>
+          </div>
         </div>
 
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6 mb-6">
-          <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-3">
-            <input
-              type="text"
-              value={referenceNumber}
-              onChange={(e) => setReferenceNumber(e.target.value)}
-              placeholder="Enter reference number (e.g., SG-241027-AB12)"
-              className="w-full flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent uppercase"
-              required
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full sm:w-auto justify-center px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
-            >
-              {loading ? (
-                'Searching...'
-              ) : (
-                <>
-                  <Search className="h-4 w-4 mr-2" />
-                  Search
-                </>
-              )}
-            </button>
-          </form>
+        <form onSubmit={handleSearch} className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <input
+            type="text"
+            value={referenceNumber}
+            onChange={(e) => setReferenceNumber(e.target.value)}
+            placeholder="Enter reference number (e.g., SG-241027-AB12)"
+            className="form-input flex-1 uppercase"
+            required
+          />
+          <button
+            type="submit"
+            disabled={loading}
+            className="btn btn-primary w-full sm:w-auto"
+          >
+            {loading ? (
+              'Searching...'
+            ) : (
+              <>
+                <Search className="h-4 w-4" />
+                Search
+              </>
+            )}
+          </button>
+        </form>
 
-          {error && (
-            <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-md flex items-start">
-              <AlertCircle className="h-5 w-5 text-red-400 mr-2 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-red-700">{error}</p>
-            </div>
-          )}
-        </div>
+        {error && (
+          <div className="alert alert--error mt-5">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            <p>{error}</p>
+          </div>
+        )}
+      </div>
 
-        {suggestion && (
-          <div className="space-y-6">
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
+      {suggestion && (
+        <div className="stack mt-5">
+          <div className="card">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                  <MessageSquare className="h-5 w-5" />
+                </span>
                 <div className="min-w-0">
-                  <h2 className="text-lg sm:text-xl font-semibold text-gray-900 mb-1 break-words">{suggestion.title}</h2>
-                  <p className="text-sm text-gray-500 break-all">Ref: {suggestion.reference_number}</p>
+                  <h2 className="section-title mb-0.5 break-words">{suggestion.title}</h2>
+                  <p className="text-xs text-slate-500 break-all">Ref: {suggestion.reference_number}</p>
                 </div>
-                <div className="flex items-center space-x-2 shrink-0">
-                  {getStatusIcon(suggestion.status)}
-                  <span className={`px-2 py-1 text-xs font-medium rounded-full ${STATUS_COLORS[suggestion.status as keyof typeof STATUS_COLORS]}`}>
-                    {STATUS_LABELS[suggestion.status as keyof typeof STATUS_LABELS]}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {getStatusIcon(suggestion.status)}
+                <span className={`px-2 py-1 text-xs font-medium rounded-full ${STATUS_COLORS[suggestion.status as keyof typeof STATUS_COLORS]}`}>
+                  {STATUS_LABELS[suggestion.status as keyof typeof STATUS_LABELS]}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-slate-200/70 bg-slate-50 p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Category</p>
+                <p className="mt-1 truncate text-[13px] font-medium text-slate-800">
+                  {CATEGORY_LABELS[suggestion.category as keyof typeof CATEGORY_LABELS]}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200/70 bg-slate-50 p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Submitted</p>
+                <p className="mt-1 text-[13px] font-medium text-slate-800">{formatDate(suggestion.created_at)}</p>
+              </div>
+              <div className="rounded-xl border border-slate-200/70 bg-slate-50 p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Last Updated</p>
+                <p className="mt-1 text-[13px] font-medium text-slate-800">{formatDate(suggestion.updated_at)}</p>
+              </div>
+              <div className="rounded-xl border border-slate-200/70 bg-slate-50 p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Submission Type</p>
+                <p className="mt-1 text-[13px] font-medium text-slate-800">
+                  {suggestion.anonymous ? 'Anonymous' : 'Identified'}
+                </p>
+              </div>
+            </div>
+
+            {suggestion.priority && (
+              <div className="alert alert--warning mt-4">
+                <Star className="h-4 w-4 shrink-0 mt-0.5" />
+                <p className="font-medium">Marked as High Priority</p>
+              </div>
+            )}
+          </div>
+
+          <div className="card">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                  <MessageSquare className="h-4 w-4" />
+                </span>
+                <div>
+                  <h3 className="section-title">Conversation</h3>
+                  <p className="text-[11px] text-slate-400">You ↔ Management</p>
+                </div>
+              </div>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-500">
+                {responses.length} {responses.length === 1 ? 'reply' : 'replies'}
+              </span>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 sm:p-4">
+              <div className="chat-scroll max-h-[420px] space-y-4 overflow-y-auto pr-1">
+                <div className="flex items-end justify-end gap-2.5">
+                  <div className="max-w-[78%]">
+                    <div className="mb-1 flex items-center justify-end gap-2">
+                      <span className="text-[11px] text-slate-400">
+                        {formatDate(suggestion.created_at)}
+                      </span>
+                      <span className="text-xs font-semibold text-slate-700">You</span>
+                    </div>
+                    <div className="rounded-2xl rounded-br-sm border border-blue-100 bg-blue-50 p-3.5 shadow-sm">
+                      <p className="text-sm leading-relaxed text-slate-800 whitespace-pre-wrap break-words">
+                        {suggestion.description}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
+                    <UserRound className="h-4 w-4" />
                   </span>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-4 text-sm">
-                <div>
-                  <span className="text-gray-500">Category:</span>
-                  <span className="ml-2 text-gray-900">{CATEGORY_LABELS[suggestion.category as keyof typeof CATEGORY_LABELS]}</span>
-                </div>
-                <div>
-                  <span className="text-gray-500">Submitted:</span>
-                  <span className="ml-2 text-gray-900">{formatDate(suggestion.created_at)}</span>
-                </div>
-                <div>
-                  <span className="text-gray-500">Last Updated:</span>
-                  <span className="ml-2 text-gray-900">{formatDate(suggestion.updated_at)}</span>
-                </div>
-                <div>
-                  <span className="text-gray-500">Submission Type:</span>
-                  <span className="ml-2 text-gray-900">{suggestion.anonymous ? 'Anonymous' : 'Identified'}</span>
-                </div>
-              </div>
-
-              <div>
-                <p className="text-sm font-medium text-gray-700 mb-2">Description</p>
-                <p className="text-gray-900 whitespace-pre-wrap break-words">{suggestion.description}</p>
-              </div>
-
-              {suggestion.priority && (
-                <div className="mt-4 p-3 bg-orange-50 border border-orange-200 rounded-md">
-                  <p className="text-sm text-orange-700 font-medium">⚠️ Marked as High Priority</p>
-                </div>
-              )}
-            </div>
-
-            {responses.length > 0 && (
-              <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
-                <h3 className="text-lg font-semibold text-gray-900 mb-4">Management Responses</h3>
-                <div className="space-y-4">
-                  {responses.map((response) => {
+                {responses.length === 0 ? (
+                  <div className="flex items-end gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-400">
+                      <Clock className="h-4 w-4" />
+                    </span>
+                    <div className="max-w-[78%]">
+                      <div className="mb-1 flex items-center gap-2">
+                        <span className="text-xs font-semibold text-slate-700">Management</span>
+                      </div>
+                      <div className="rounded-2xl rounded-bl-sm border border-slate-200/80 bg-white p-3.5 shadow-sm">
+                        <p className="text-sm text-slate-500">
+                          No replies yet. Management will review your suggestion soon.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  responses.map((response, index) => {
+                    const previous = responses[index - 1]
+                    const grouped = Boolean(
+                      previous &&
+                        previous.decision === response.decision &&
+                        new Date(response.created_at).getTime() -
+                          new Date(previous.created_at).getTime() <
+                          5 * 60 * 1000
+                    )
                     const isAccepted = response.decision === 'accepted'
                     const isRejected = response.decision === 'rejected'
                     return (
                       <div
                         key={response.id}
-                        className={`p-4 rounded-lg border ${
-                          isAccepted
-                            ? 'bg-green-50 border-green-200'
-                            : isRejected
-                              ? 'bg-red-50 border-red-200'
-                              : 'bg-blue-50 border-blue-200'
-                        }`}
+                        className={`flex items-end gap-2.5 ${grouped ? 'mt-2' : ''}`}
                       >
-                        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between mb-2">
-                          <span
-                            className={`text-sm font-medium ${
+                        {!grouped && (
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-800 text-white">
+                            <ShieldCheck className="h-4 w-4" />
+                          </span>
+                        )}
+                        <div className="max-w-[78%]">
+                          {!grouped && (
+                            <div className="mb-1 flex items-center gap-2">
+                              <span className="text-xs font-semibold text-slate-700">
+                                Management
+                              </span>
+                              <span className="text-[11px] text-slate-400">
+                                {formatDate(response.created_at)}
+                              </span>
+                            </div>
+                          )}
+                          <div
+                            className={`rounded-2xl rounded-bl-sm border p-3.5 shadow-sm ${
                               isAccepted
-                                ? 'text-green-900'
+                                ? 'border-emerald-200 bg-emerald-50'
                                 : isRejected
-                                  ? 'text-red-900'
-                                  : 'text-blue-900'
+                                  ? 'border-rose-200 bg-rose-50'
+                                  : 'border-slate-200/80 bg-white'
                             }`}
                           >
-                            {isAccepted
-                              ? 'Suggestion Accepted'
-                              : isRejected
-                                ? 'Suggestion Rejected'
-                                : 'Management Response'}
-                          </span>
-                          <span className="text-xs text-gray-600">{formatDate(response.created_at)}</span>
+                            {(isAccepted || isRejected) && (
+                              <span
+                                className={`mb-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                  isAccepted
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : 'bg-rose-100 text-rose-700'
+                                }`}
+                              >
+                                {isAccepted ? (
+                                  <CheckCircle className="h-3 w-3" />
+                                ) : (
+                                  <XCircle className="h-3 w-3" />
+                                )}
+                                {isAccepted ? 'Accepted' : 'Rejected'}
+                              </span>
+                            )}
+                            <p className="text-sm leading-relaxed text-slate-800 whitespace-pre-wrap break-words">
+                              {response.response_text}
+                            </p>
+                          </div>
+                          {grouped && (
+                            <p className="mt-1 text-[10px] text-slate-400">
+                              {formatDate(response.created_at)}
+                            </p>
+                          )}
                         </div>
-                        <p
-                          className={`whitespace-pre-wrap break-words ${
-                            isAccepted
-                              ? 'text-green-800'
-                              : isRejected
-                                ? 'text-red-800'
-                                : 'text-blue-800'
-                          }`}
-                        >
-                          {response.response_text}
-                        </p>
                       </div>
                     )
-                  })}
-                </div>
+                  })
+                )}
               </div>
-            )}
-
-            {responses.length === 0 && (
-              <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-center">
-                <Clock className="h-12 w-12 text-gray-400 mx-auto mb-3" />
-                <p className="text-gray-600">No responses yet</p>
-                <p className="text-sm text-gray-500 mt-1">Management will review your suggestion soon</p>
-              </div>
-            )}
+            </div>
           </div>
-        )}
-      </div>
-    </div>
+        </div>
+      )}
+    </main>
   )
 }

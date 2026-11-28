@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Shield, AlertCircle } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { isAdminRole } from '../utils/helpers'
+import PageHeader from '../components/PageHeader'
 
 export default function AdminLogin() {
   const navigate = useNavigate()
@@ -54,27 +55,27 @@ export default function AdminLogin() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
-        <div className="text-center">
-          <Shield className="h-12 w-12 text-blue-600 mx-auto mb-4" />
-          <h2 className="text-2xl sm:text-3xl font-bold text-gray-900">Admin Login</h2>
-          <p className="mt-2 text-sm text-gray-600">
-            Sign in to access the management dashboard
-          </p>
-        </div>
+    <main className="w-full">
+      <div className="page page--auth py-8 sm:py-10">
+        <PageHeader
+          icon={Shield}
+          eyebrow="Secure Access"
+          title="Admin Login"
+          subtitle="Sign in to access the management dashboard"
+          iconClass="bg-indigo-50 text-indigo-600"
+        />
 
-        <div className="bg-white py-8 px-6 shadow-sm rounded-lg border border-gray-200">
+        <div className="card">
           {error && (
-            <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-md flex items-start">
-              <AlertCircle className="h-5 w-5 text-red-400 mr-2 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-red-700">{error}</p>
+            <div className="alert alert--error mb-5">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <p>{error}</p>
             </div>
           )}
 
-          <form className="space-y-6" onSubmit={handleSubmit}>
+          <form className="space-y-5" onSubmit={handleSubmit}>
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700">
+              <label htmlFor="email" className="form-label">
                 Email Address
               </label>
               <input
@@ -85,12 +86,12 @@ export default function AdminLogin() {
                 required
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                className="form-input"
               />
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700">
+              <label htmlFor="password" className="form-label">
                 Password
               </label>
               <input
@@ -101,20 +102,20 @@ export default function AdminLogin() {
                 required
                 value={formData.password}
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                className="form-input"
               />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn btn-primary w-full"
             >
               {loading ? 'Signing in...' : 'Sign in'}
             </button>
           </form>
         </div>
       </div>
-    </div>
+    </main>
   )
 }

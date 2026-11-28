@@ -69,9 +69,9 @@ export const STATUS_LABELS: Record<SuggestionStatus, string> = {
 }
 
 export const STATUS_COLORS: Record<SuggestionStatus, string> = {
-  submitted: 'bg-gray-100 text-gray-800',
-  under_review: 'bg-yellow-100 text-yellow-800',
-  accepted: 'bg-green-100 text-green-800',
-  in_progress: 'bg-blue-100 text-blue-800',
-  rejected: 'bg-red-100 text-red-800'
+  submitted: 'bg-slate-100 text-slate-700',
+  under_review: 'bg-amber-50 text-amber-700',
+  accepted: 'bg-emerald-50 text-emerald-700',
+  in_progress: 'bg-blue-50 text-blue-700',
+  rejected: 'bg-rose-50 text-rose-700'
 }

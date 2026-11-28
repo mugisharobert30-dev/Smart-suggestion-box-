@@ -13,53 +13,54 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <nav className="bg-white border-b border-gray-200 shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16">
-          <div className="flex items-center min-w-0">
-            <Link to="/" className="flex items-center min-w-0" onClick={() => setMenuOpen(false)}>
-              <MessageSquarePlus className="h-8 w-8 text-blue-600 shrink-0" />
-              <span className="ml-2 text-base sm:text-xl font-bold text-gray-900 truncate">
-                Smart Suggestion Box
-              </span>
-            </Link>
-          </div>
-          <div className="hidden md:flex items-center space-x-1 lg:space-x-4">
+    <nav className="border-b border-slate-200/80 bg-white/85 backdrop-blur">
+      <div className="mx-auto w-full max-w-[840px] px-3 sm:px-5">
+        <div className="flex h-16 items-center justify-between">
+          <Link to="/" className="flex min-w-0 items-center gap-2.5" onClick={() => setMenuOpen(false)}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-500/20">
+              <MessageSquarePlus className="h-4 w-4" />
+            </span>
+            <span className="truncate text-sm font-semibold tracking-tight text-slate-900 sm:text-base">
+              Smart Suggestion Box
+            </span>
+          </Link>
+
+          <div className="hidden items-center gap-1 md:flex">
             {navLinks.map(({ to, label, icon: Icon }) => (
               <Link
                 key={to}
                 to={to}
-                className="flex items-center px-3 py-2 text-sm font-medium text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md"
+                className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700"
               >
-                <Icon className="h-4 w-4 mr-1" />
+                <Icon className="h-4 w-4" />
                 {label}
               </Link>
             ))}
           </div>
-          <div className="flex items-center md:hidden">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((open) => !open)}
-              aria-label="Toggle navigation menu"
-              aria-expanded={menuOpen}
-              className="inline-flex items-center justify-center p-2 rounded-md text-gray-700 hover:text-blue-600 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              {menuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-            </button>
-          </div>
+
+          <button
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-label="Toggle navigation menu"
+            aria-expanded={menuOpen}
+            className="btn btn-ghost p-2 md:hidden"
+          >
+            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
         </div>
       </div>
+
       {menuOpen && (
-        <div className="md:hidden border-t border-gray-200">
-          <div className="px-2 pt-2 pb-3 space-y-1">
+        <div className="border-t border-slate-200/80 bg-white">
+          <div className="mx-auto flex w-full max-w-[840px] flex-col gap-1 px-3 py-3 sm:px-5">
             {navLinks.map(({ to, label, icon: Icon }) => (
               <Link
                 key={to}
                 to={to}
                 onClick={() => setMenuOpen(false)}
-                className="flex items-center px-3 py-2 text-base font-medium text-gray-700 hover:text-blue-600 hover:bg-gray-50 rounded-md"
+                className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700"
               >
-                <Icon className="h-4 w-4 mr-2" />
+                <Icon className="h-4 w-4" />
                 {label}
               </Link>
             ))}
