@@ -13,20 +13,20 @@ export default function PageHeader({
   eyebrow,
   title,
   subtitle,
-  iconClass = 'bg-blue-50 text-blue-600',
+  iconClass = 'bg-[var(--primary-soft)] text-[color:var(--accent-ink)]',
 }: PageHeaderProps) {
   return (
-    <header className="mb-7 text-center sm:mb-8">
-      <span className={`mx-auto flex h-11 w-11 items-center justify-center rounded-2xl ${iconClass}`}>
-        <Icon className="h-5 w-5" strokeWidth={1.8} />
+    <header className="mb-7 text-center sm:mb-9">
+      <span className="portal-pill">{eyebrow}</span>
+      <span
+        className={`mx-auto mt-4 flex h-12 w-12 items-center justify-center rounded-2xl neu-icon ${iconClass}`}
+      >
+        <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
       </span>
-      <span className="portal-pill mt-3">{eyebrow}</span>
-      <h1 className="mt-3 text-[24px] font-bold leading-tight tracking-tight text-slate-900 sm:text-[28px]">
+      <h1 className="page-title mt-4 text-[24px] font-bold tracking-tight sm:text-[28px]">
         {title}
       </h1>
-      <p className="mx-auto mt-2 max-w-xl text-[13px] leading-relaxed text-slate-600">
-        {subtitle}
-      </p>
+      <p className="page-subtitle mx-auto mt-2 max-w-xl">{subtitle}</p>
     </header>
   )
 }

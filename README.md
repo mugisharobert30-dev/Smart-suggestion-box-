@@ -10,13 +10,16 @@ A simple, modern, and intelligent company suggestion box system that allows empl
 - **Anonymous Submission** - Submit without revealing identity
 - **Track Suggestions** - Check status using unique reference number
 - **View Responses** - See management feedback and updates
+- **Reply to Management** - Ask follow-up questions using your reference number
 
 ### Management/Admin Dashboard
 - **View All Suggestions** - Manage all submitted suggestions in one place
 - **Filter & Search** - Filter by category, status, priority, or search keywords
 - **Update Status** - Change status (Submitted, Under Review, Accepted, In Progress, Rejected)
 - **Add Responses** - Provide feedback and explanations
+- **Ask Questions** - Request clarification before accepting or rejecting a suggestion
 - **Mark Priority** - Flag important suggestions
+- **Assign Tasks** - Superadmins can assign suggestions to an admin and filter by assignee
 - **Statistics Dashboard** - View submission counts and metrics
 - **Export to CSV** - Download suggestion records
 
@@ -115,6 +118,8 @@ CREATE POLICY "Admins can view all profiles" ON profiles FOR SELECT USING (
   EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = auth.uid() AND p.role = 'admin')
 );
 ```
+
+Then run `admin_management.sql`, `fix_rls_recursion.sql`, `responses_decision.sql`, and `assign_tasks.sql` in the Supabase SQL editor. `assign_tasks.sql` adds the assignment fields to suggestions and restricts assignment changes to superadmins; re-run it after updating. `staff_replies.sql` enables staff replies via reference number.
 
 4. Configure environment variables
 

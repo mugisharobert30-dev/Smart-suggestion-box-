@@ -1,40 +1,50 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { MessageSquarePlus, Search, Shield, Home, Menu, X } from 'lucide-react'
 
 const navLinks = [
-  { to: '/', label: 'Home', icon: Home },
-  { to: '/submit', label: 'Submit Suggestion', icon: MessageSquarePlus },
-  { to: '/track', label: 'Track Status', icon: Search },
-  { to: '/admin/login', label: 'Admin', icon: Shield },
+  { to: '/', label: 'Home', icon: Home, end: true },
+  { to: '/submit', label: 'Submit Suggestion', icon: MessageSquarePlus, end: false },
+  { to: '/track', label: 'Track Status', icon: Search, end: true },
+  { to: '/admin/login', label: 'Admin', icon: Shield, end: true },
 ]
+
+const focusRing =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]'
+
+const navItemClass = ({ isActive }: { isActive: boolean }) =>
+  `flex min-w-0 items-center gap-1.5 rounded-xl px-3 py-2 text-[13px] transition ${focusRing} ${
+    isActive
+      ? 'neu-inset-sm bg-[var(--primary-soft)] font-semibold text-[color:var(--accent-ink)]'
+      : 'font-medium text-[color:var(--text-secondary)] hover:bg-[var(--accent-veil)] hover:text-[color:var(--accent-ink)]'
+  }`
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <nav className="border-b border-slate-200/80 bg-white/85 backdrop-blur">
+    <nav className="neu-nav">
       <div className="mx-auto w-full max-w-[840px] px-3 sm:px-5">
-        <div className="flex h-16 items-center justify-between">
-          <Link to="/" className="flex min-w-0 items-center gap-2.5" onClick={() => setMenuOpen(false)}>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-500/20">
-              <MessageSquarePlus className="h-4 w-4" />
+        <div className="flex h-16 items-center justify-between gap-3">
+          <Link
+            to="/"
+            onClick={() => setMenuOpen(false)}
+            className={`flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3 ${focusRing}`}
+          >
+            <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
+              <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span className="truncate text-sm font-semibold tracking-tight text-slate-900 sm:text-base">
+            <span className="truncate text-sm font-semibold tracking-tight text-[color:var(--text-primary)] sm:text-base">
               Smart Suggestion Box
             </span>
           </Link>
 
-          <div className="hidden items-center gap-1 md:flex">
-            {navLinks.map(({ to, label, icon: Icon }) => (
-              <Link
-                key={to}
-                to={to}
-                className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-700"
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </Link>
+          <div className="hidden shrink-0 items-center gap-1 md:flex">
+            {navLinks.map(({ to, label, icon: Icon, end }) => (
+              <NavLink key={to} to={to} end={end} className={navItemClass}>
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{label}</span>
+              </NavLink>
             ))}
           </div>
 
@@ -43,30 +53,37 @@ export default function Navbar() {
             onClick={() => setMenuOpen((open) => !open)}
             aria-label="Toggle navigation menu"
             aria-expanded={menuOpen}
-            className="btn btn-ghost p-2 md:hidden"
+            aria-controls="public-navigation-menu"
+            className={`btn btn-ghost shrink-0 p-2 md:hidden ${focusRing}`}
           >
-            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {menuOpen ? (
+              <X className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
 
-      {menuOpen && (
-        <div className="border-t border-slate-200/80 bg-white">
-          <div className="mx-auto flex w-full max-w-[840px] flex-col gap-1 px-3 py-3 sm:px-5">
-            {navLinks.map(({ to, label, icon: Icon }) => (
-              <Link
-                key={to}
-                to={to}
-                onClick={() => setMenuOpen(false)}
-                className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700"
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </Link>
-            ))}
-          </div>
+      <div
+        id="public-navigation-menu"
+        className={menuOpen ? 'neu-panel-sm rounded-t-none border-t-0 md:hidden' : 'hidden'}
+      >
+        <div className="mx-auto flex w-full max-w-[840px] flex-col gap-1 px-3 py-3 sm:px-5">
+          {navLinks.map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              onClick={() => setMenuOpen(false)}
+              className={navItemClass}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">{label}</span>
+            </NavLink>
+          ))}
         </div>
-      )}
+      </div>
     </nav>
   )
 }

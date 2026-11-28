@@ -3,12 +3,14 @@ import { useNavigate } from 'react-router-dom'
 import { Send, AlertCircle, MessageSquarePlus, PenLine, ListFilter, UserRound } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import PageHeader from '../components/PageHeader'
+import { useToast } from '../components/toast-context'
 import { generateReferenceNumber } from '../utils/helpers'
 import { CATEGORY_LABELS } from '../types'
 import type { SuggestionCategory } from '../types'
 
 export default function SubmitSuggestion() {
   const navigate = useNavigate()
+  const { showToast } = useToast()
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -31,7 +33,9 @@ export default function SubmitSuggestion() {
     setError('')
 
     if (!formData.title.trim() || !formData.description.trim() || !formData.category) {
-      setError('Please fill in all required fields')
+      const message = 'Please fill in all required fields'
+      setError(message)
+      showToast(message, 'error')
       setLoading(false)
       return
     }
@@ -59,6 +63,7 @@ export default function SubmitSuggestion() {
 
       if (submitError) throw submitError
 
+      showToast('Suggestion submitted successfully.', 'success')
       navigate('/submit/success', {
         state: {
           referenceNumber,
@@ -66,14 +71,16 @@ export default function SubmitSuggestion() {
         }
       })
     } catch (err: any) {
-      setError(err.message || 'An error occurred while submitting')
+      const message = err.message || 'An error occurred while submitting'
+      setError(message)
+      showToast(message, 'error')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <main className="page page--portal py-8 sm:py-10">
+    <div className="page page--portal py-8 sm:py-10">
       <PageHeader
         icon={MessageSquarePlus}
         eyebrow="New Submission"
@@ -83,17 +90,17 @@ export default function SubmitSuggestion() {
 
       <div className="card">
         {error && (
-          <div className="alert alert--error mb-6">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <div className="alert alert--error mb-6" role="alert" aria-live="assertive">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <p>{error}</p>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-6" aria-busy={loading}>
           <section>
             <div className="mb-4 flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                <PenLine className="h-4 w-4" />
+              <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
+                <PenLine className="h-4 w-4" aria-hidden="true" />
               </span>
               <div>
                 <h2 className="section-title">Your Suggestion</h2>
@@ -114,11 +121,21 @@ export default function SubmitSuggestion() {
                   className="form-input"
                   placeholder="Brief summary of your suggestion"
                   maxLength={100}
+                  aria-describedby="title-hint title-counter"
                   required
                 />
-                <div className="mt-1.5 flex items-center justify-between text-xs text-slate-400">
+                <div
+                  id="title-hint"
+                  className="mt-1.5 flex items-center justify-between gap-3 text-[11px] text-[color:var(--text-secondary)]"
+                >
                   <span>A short, clear summary works best</span>
-                  <span>{formData.title.length}/100</span>
+                  <span
+                    id="title-counter"
+                    className="shrink-0 tabular-nums"
+                    aria-live="polite"
+                  >
+                    {formData.title.length}/100
+                  </span>
                 </div>
               </div>
 
@@ -139,12 +156,12 @@ export default function SubmitSuggestion() {
             </div>
           </section>
 
-          <div className="border-t border-slate-200/80" />
+          <div className="neu-divider" />
 
           <section>
             <div className="mb-4 flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                <ListFilter className="h-4 w-4" />
+              <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
+                <ListFilter className="h-4 w-4" aria-hidden="true" />
               </span>
               <div>
                 <h2 className="section-title">Category</h2>
@@ -173,12 +190,12 @@ export default function SubmitSuggestion() {
             </div>
           </section>
 
-          <div className="border-t border-slate-200/80" />
+          <div className="neu-divider" />
 
           <section>
             <div className="mb-4 flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                <UserRound className="h-4 w-4" />
+              <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
+                <UserRound className="h-4 w-4" aria-hidden="true" />
               </span>
               <div>
                 <h2 className="section-title">Identity</h2>
@@ -188,8 +205,10 @@ export default function SubmitSuggestion() {
 
             <div className="card card--subtle">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-[13px] font-semibold text-slate-700">Anonymous submission</p>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-[color:var(--text-primary)]">
+                    Anonymous submission
+                  </p>
                   <p className="page-subtitle mt-1">
                     Your identity will not be shown to management.
                   </p>
@@ -197,6 +216,9 @@ export default function SubmitSuggestion() {
                 <button
                   type="button"
                   onClick={() => setShowIdentity(!showIdentity)}
+                  aria-expanded={showIdentity}
+                  aria-controls="identity-fields"
+                  aria-pressed={showIdentity}
                   className="btn btn-secondary shrink-0"
                 >
                   {showIdentity ? 'Hide my information' : "I'd like to provide my identity (optional)"}
@@ -204,59 +226,68 @@ export default function SubmitSuggestion() {
               </div>
             </div>
 
-            {showIdentity && (
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="submitterName" className="form-label">
-                    Full Name
-                  </label>
-                  <input
-                    type="text"
-                    id="submitterName"
-                    value={formData.submitterName}
-                    onChange={(e) => setFormData({ ...formData, submitterName: e.target.value })}
-                    className="form-input"
-                    placeholder="Enter your full name (optional)"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="submitterEmail" className="form-label">
-                    Email Address
-                  </label>
-                  <input
-                    type="email"
-                    id="submitterEmail"
-                    value={formData.submitterEmail}
-                    onChange={(e) => setFormData({ ...formData, submitterEmail: e.target.value })}
-                    className="form-input"
-                    placeholder="Enter your email (optional)"
-                  />
-                </div>
+            <div
+              id="identity-fields"
+              className={showIdentity ? 'mt-4 grid gap-4 sm:grid-cols-2' : 'hidden'}
+            >
+              <div>
+                <label htmlFor="submitterName" className="form-label">
+                  Full Name
+                </label>
+                <input
+                  type="text"
+                  id="submitterName"
+                  value={formData.submitterName}
+                  onChange={(e) => setFormData({ ...formData, submitterName: e.target.value })}
+                  className="form-input"
+                  placeholder="Enter your full name (optional)"
+                  autoComplete="name"
+                />
               </div>
-            )}
+              <div>
+                <label htmlFor="submitterEmail" className="form-label">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  id="submitterEmail"
+                  value={formData.submitterEmail}
+                  onChange={(e) => setFormData({ ...formData, submitterEmail: e.target.value })}
+                  className="form-input"
+                  placeholder="Enter your email (optional)"
+                  autoComplete="email"
+                />
+              </div>
+            </div>
           </section>
 
-          <div className="flex flex-col gap-3 border-t border-slate-200/80 pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="neu-divider" />
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="page-subtitle">
               Your suggestion will be reviewed by management and can be tracked with a reference number.
             </p>
             <button
               type="submit"
               disabled={loading}
+              aria-busy={loading}
               className="btn btn-primary sm:min-w-[200px]"
             >
               {loading ? (
-                'Submitting...'
+                <>
+                  <span className="spinner" aria-hidden="true" />
+                  <span>Submitting...</span>
+                </>
               ) : (
                 <>
-                  <Send className="h-4 w-4" />
-                  Submit Suggestion
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  <span>Submit Suggestion</span>
                 </>
               )}
             </button>
           </div>
         </form>
       </div>
-    </main>
+    </div>
   )
 }

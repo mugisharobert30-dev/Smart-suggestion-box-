@@ -1,101 +1,155 @@
 import { useLocation, Link } from 'react-router-dom'
-import { AlertCircle, CheckCircle, Copy } from 'lucide-react'
+import { AlertCircle, CheckCircle, Copy, ArrowRight, Search, MessageSquarePlus, House } from 'lucide-react'
 import { useState } from 'react'
 import PageHeader from '../components/PageHeader'
+import { useToast } from '../components/toast-context'
 
 export default function SubmitSuccess() {
   const location = useLocation()
   const { referenceNumber, title } = location.state || {}
   const [copied, setCopied] = useState(false)
+  const { showToast } = useToast()
 
-  const copyToClipboard = () => {
-    if (referenceNumber) {
-      navigator.clipboard.writeText(referenceNumber)
+  const copyToClipboard = async () => {
+    if (!referenceNumber) return
+
+    try {
+      await navigator.clipboard.writeText(referenceNumber)
       setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      showToast('Reference number copied to clipboard.', 'success')
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      showToast('Could not copy the reference number. Please copy it manually.', 'error')
     }
   }
 
   if (!referenceNumber) {
     return (
-      <main className="w-full">
-        <div className="page page--narrow py-8 sm:py-10">
-          <div className="card text-center">
-            <span className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
-              <AlertCircle className="h-5 w-5" />
-            </span>
-            <p className="page-subtitle mb-4">No submission data found</p>
-            <Link to="/submit" className="text-[13px] font-semibold text-blue-600 hover:text-blue-700">
-              Submit a new suggestion
-            </Link>
-          </div>
-        </div>
-      </main>
-    )
-  }
-
-  return (
-    <main className="w-full">
       <div className="page page--narrow py-8 sm:py-10">
-        <PageHeader
-          icon={CheckCircle}
-          eyebrow="Submission Complete"
-          title="Suggestion Submitted!"
-          subtitle="Thank you for your suggestion. Your feedback has been received."
-          iconClass="bg-emerald-50 text-emerald-600"
-        />
-
-        <div className="card">
-          <div className="card card--subtle mb-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Reference Number</p>
-            <div className="flex items-center justify-center gap-2">
-              <code className="text-sm font-mono font-bold text-blue-700 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 break-all">
-                {referenceNumber}
-              </code>
-              <button
-                onClick={copyToClipboard}
-                className="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
-                title="Copy to clipboard"
-              >
-                <Copy className="h-4 w-4" />
-              </button>
-            </div>
-            {copied && (
-              <p className="text-xs font-medium text-emerald-600 mt-2">Copied to clipboard!</p>
-            )}
-          </div>
-
-          <div className="alert alert--info text-left flex-col gap-1 mb-5">
-            <p className="font-semibold">Suggestion:</p>
-            <p>{title}</p>
-          </div>
-
-          <p className="page-subtitle mb-5">
-            Save this reference number to track the status of your suggestion.
+        <div className="card text-center">
+          <span className="neu-icon mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
+            <AlertCircle className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <span className="neu-badge neu-badge--warning">No submission data</span>
+          <h1 className="page-title mt-3">No submission data found</h1>
+          <p className="page-subtitle mx-auto mt-2 max-w-xs">
+            Submit a suggestion to receive a reference number, then return here to track it.
           </p>
-
-          <div className="stack">
-            <Link
-              to="/track"
-              className="btn btn-primary"
-            >
-              Track Status
-            </Link>
-            <Link
-              to="/submit"
-              className="btn btn-secondary"
-            >
-              Submit Another Suggestion
-            </Link>
-            <Link
-              to="/"
-              className="btn btn-ghost"
-            >
+          <Link to="/submit" className="btn btn-primary mt-5">
+            Submit a new suggestion
+          </Link>
+          <div className="mt-2">
+            <Link to="/" className="btn btn-ghost">
               Back to Home
             </Link>
           </div>
         </div>
       </div>
-    </main>
+    )
+  }
+
+  return (
+    <div className="page page--narrow py-8 sm:py-10">
+      <PageHeader
+        icon={CheckCircle}
+        eyebrow="Submission Complete"
+        title="Suggestion Submitted!"
+        subtitle="Thank you for your suggestion. Your feedback has been received."
+        iconClass="bg-[var(--success-soft)] text-[var(--success-ink)]"
+      />
+
+      <div className="card">
+        <div className="card card--subtle mb-5 p-5 text-center">
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[color:var(--text-secondary)]">
+            Reference Number
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <code className="neu-inset-sm break-all px-3 py-2 font-mono text-[15px] font-bold tracking-wide text-[color:var(--accent-ink)]">
+              {referenceNumber}
+            </code>
+            <button
+              type="button"
+              onClick={copyToClipboard}
+              aria-label="Copy reference number"
+              title="Copy to clipboard"
+              className="neu-icon flex h-9 w-9 items-center justify-center rounded-xl text-[color:var(--text-secondary)] transition hover:text-[color:var(--accent-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
+            >
+              <Copy className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          {copied && (
+            <p className="mt-2 text-xs font-semibold text-[var(--success-ink)]" role="status" aria-live="polite">
+              Copied to clipboard!
+            </p>
+          )}
+        </div>
+
+        <div className="alert alert--info mb-5 flex-col gap-1 text-left">
+          <p className="font-semibold">Suggestion:</p>
+          <p>{title}</p>
+        </div>
+
+        <p className="page-subtitle mb-5 text-center">
+          Save this reference number to track the status of your suggestion.
+        </p>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Link
+            to="/track"
+            className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)] sm:col-span-2"
+          >
+            <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
+              <Search className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-semibold text-[color:var(--text-primary)]">
+                Track Status
+              </span>
+              <span className="page-subtitle block text-[11px]">
+                See the latest status and management replies.
+              </span>
+            </span>
+            <ArrowRight
+              className="h-4 w-4 shrink-0 text-[color:var(--text-secondary)] transition group-hover:text-[color:var(--accent-ink)]"
+              aria-hidden="true"
+            />
+          </Link>
+          <Link
+            to="/submit"
+            className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
+          >
+            <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
+              <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-semibold text-[color:var(--text-primary)]">
+                Submit Another Suggestion
+              </span>
+            </span>
+            <ArrowRight
+              className="h-4 w-4 shrink-0 text-[color:var(--text-secondary)] transition group-hover:text-[color:var(--accent-ink)]"
+              aria-hidden="true"
+            />
+          </Link>
+          <Link
+            to="/"
+            className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
+          >
+            <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[color:var(--text-primary)]">
+              <House className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-semibold text-[color:var(--text-primary)]">
+                Back to Home
+              </span>
+            </span>
+            <ArrowRight
+              className="h-4 w-4 shrink-0 text-[color:var(--text-secondary)] transition group-hover:text-[color:var(--accent-ink)]"
+              aria-hidden="true"
+            />
+          </Link>
+        </div>
+      </div>
+    </div>
   )
 }

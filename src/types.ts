@@ -29,6 +29,9 @@ export interface Suggestion {
   status: SuggestionStatus
   priority: boolean
   attachment_path: string | null
+  assigned_to?: string | null
+  assigned_at?: string | null
+  assigned_by?: string | null
   created_at: string
   updated_at: string
 }
@@ -36,7 +39,7 @@ export interface Suggestion {
 export interface Response {
   id: string
   suggestion_id: string
-  admin_id: string
+  admin_id: string | null
   response_text: string
   decision: 'accepted' | 'rejected' | null
   created_at: string
@@ -69,9 +72,9 @@ export const STATUS_LABELS: Record<SuggestionStatus, string> = {
 }
 
 export const STATUS_COLORS: Record<SuggestionStatus, string> = {
-  submitted: 'bg-slate-100 text-slate-700',
-  under_review: 'bg-amber-50 text-amber-700',
-  accepted: 'bg-emerald-50 text-emerald-700',
-  in_progress: 'bg-blue-50 text-blue-700',
-  rejected: 'bg-rose-50 text-rose-700'
+  submitted: 'neu-badge',
+  under_review: 'neu-badge neu-badge--warning',
+  accepted: 'neu-badge neu-badge--success',
+  in_progress: 'neu-badge neu-badge--accent',
+  rejected: 'neu-badge neu-badge--danger'
 }

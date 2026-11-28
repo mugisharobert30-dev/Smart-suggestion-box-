@@ -165,7 +165,7 @@ CREATE OR REPLACE FUNCTION public.update_admin_account(
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, extensions
+SET search_path = public, extensions                  
 AS $$
 DECLARE
   v_current_role text;
