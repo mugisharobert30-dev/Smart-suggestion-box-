@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { isAdminRole } from '../utils/helpers'
 import PageHeader from '../components/PageHeader'
 import { useToast } from '../components/toast-context'
+import NotificationBell from '../components/NotificationBell'
 
 export default function AdminLogin() {
   const navigate = useNavigate()
@@ -60,6 +61,9 @@ export default function AdminLogin() {
   return (
     <main id="main-content" className="w-full">
       <div className="page page--auth py-8 sm:py-10">
+        <div className="mb-2 flex justify-end">
+          <NotificationBell />
+        </div>
         <PageHeader
           icon={Shield}
           eyebrow="Secure Access"

@@ -75,6 +75,6 @@ export const STATUS_COLORS: Record<SuggestionStatus, string> = {
   submitted: 'neu-badge',
   under_review: 'neu-badge neu-badge--warning',
   accepted: 'neu-badge neu-badge--success',
-  in_progress: 'neu-badge neu-badge--accent',
+  in_progress: 'neu-badge neu-badge--progress',
   rejected: 'neu-badge neu-badge--danger'
 }

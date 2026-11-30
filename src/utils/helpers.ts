@@ -9,7 +9,18 @@ export function generateReferenceNumber(): string {
   const year = date.getFullYear().toString().slice(-2)
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
-  const random = Math.random().toString(36).substr(2, 4).toUpperCase()
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  const bytes = new Uint8Array(8)
+
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes)
+  } else {
+    for (let index = 0; index < bytes.length; index += 1) {
+      bytes[index] = Math.floor(Math.random() * 256)
+    }
+  }
+
+  const random = Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join('')
   return `SG-${year}${month}${day}-${random}`
 }
 

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { MessageSquarePlus, Search, Shield, Home, Menu, X } from 'lucide-react'
+import NotificationBell from './NotificationBell'
 
 const navLinks = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -47,6 +48,8 @@ export default function Navbar() {
               </NavLink>
             ))}
           </div>
+
+          <NotificationBell />
 
           <button
             type="button"

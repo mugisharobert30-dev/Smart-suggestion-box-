@@ -1,20 +1,59 @@
 import { useLocation, Link } from 'react-router-dom'
 import { AlertCircle, CheckCircle, Copy, ArrowRight, Search, MessageSquarePlus, House } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import PageHeader from '../components/PageHeader'
 import { useToast } from '../components/toast-context'
 
+const STORAGE_KEY = 'smart-suggestion-box:last-submission'
+
+interface SubmissionState {
+  referenceNumber: string
+  title: string
+}
+
+function readStoredSubmission(): SubmissionState | null {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<SubmissionState>
+    if (typeof parsed.referenceNumber !== 'string' || !parsed.referenceNumber) return null
+    return {
+      referenceNumber: parsed.referenceNumber,
+      title: typeof parsed.title === 'string' ? parsed.title : ''
+    }
+  } catch {
+    return null
+  }
+}
+
 export default function SubmitSuccess() {
   const location = useLocation()
-  const { referenceNumber, title } = location.state || {}
+  const locationState = location.state as Partial<SubmissionState> | null
+  const locationReference = locationState?.referenceNumber
+  const locationTitle = locationState?.title
+  const submission: SubmissionState | null = locationReference
+    ? { referenceNumber: locationReference, title: locationTitle || '' }
+    : readStoredSubmission()
   const [copied, setCopied] = useState(false)
   const { showToast } = useToast()
 
+  useEffect(() => {
+    if (!locationReference) return
+    try {
+      sessionStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ referenceNumber: locationReference, title: locationTitle || '' })
+      )
+    } catch {
+      return
+    }
+  }, [locationReference, locationTitle])
+
   const copyToClipboard = async () => {
-    if (!referenceNumber) return
+    if (!submission?.referenceNumber) return
 
     try {
-      await navigator.clipboard.writeText(referenceNumber)
+      await navigator.clipboard.writeText(submission.referenceNumber)
       setCopied(true)
       showToast('Reference number copied to clipboard.', 'success')
       window.setTimeout(() => setCopied(false), 2000)
@@ -23,7 +62,7 @@ export default function SubmitSuccess() {
     }
   }
 
-  if (!referenceNumber) {
+  if (!submission?.referenceNumber) {
     return (
       <div className="page page--narrow py-8 sm:py-10">
         <div className="card text-center">
@@ -65,7 +104,7 @@ export default function SubmitSuccess() {
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <code className="neu-inset-sm break-all px-3 py-2 font-mono text-[15px] font-bold tracking-wide text-[color:var(--accent-ink)]">
-              {referenceNumber}
+              {submission.referenceNumber}
             </code>
             <button
               type="button"
@@ -86,11 +125,14 @@ export default function SubmitSuccess() {
 
         <div className="alert alert--info mb-5 flex-col gap-1 text-left">
           <p className="font-semibold">Suggestion:</p>
-          <p>{title}</p>
+          <p>{submission.title || 'Untitled suggestion'}</p>
         </div>
 
-        <p className="page-subtitle mb-5 text-center">
+        <p className="page-subtitle mb-2 text-center">
           Save this reference number to track the status of your suggestion.
+        </p>
+        <p className="page-subtitle mb-5 text-center text-[color:var(--warning-ink)]">
+          Keep it private: anyone with this number can view the conversation and reply.
         </p>
 
         <div className="grid gap-3 sm:grid-cols-2">

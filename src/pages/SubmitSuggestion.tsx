@@ -210,7 +210,7 @@ export default function SubmitSuggestion() {
                     Anonymous submission
                   </p>
                   <p className="page-subtitle mt-1">
-                    Your identity will not be shown to management.
+                    Management will only see your suggestion, not your name or email.
                   </p>
                 </div>
                 <button
@@ -218,7 +218,6 @@ export default function SubmitSuggestion() {
                   onClick={() => setShowIdentity(!showIdentity)}
                   aria-expanded={showIdentity}
                   aria-controls="identity-fields"
-                  aria-pressed={showIdentity}
                   className="btn btn-secondary shrink-0"
                 >
                   {showIdentity ? 'Hide my information' : "I'd like to provide my identity (optional)"}

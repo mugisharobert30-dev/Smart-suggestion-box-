@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Search, Clock, CheckCircle, XCircle, AlertCircle, MessageSquare, UserRound, ShieldCheck, Star, Send } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import PageHeader from '../components/PageHeader'
 import { useToast } from '../components/toast-context'
 import { formatDate } from '../utils/helpers'
 import { CATEGORY_LABELS, STATUS_LABELS, STATUS_COLORS } from '../types'
+import type { SuggestionStatus } from '../types'
 
 interface SuggestionData {
   id: string
@@ -37,15 +38,29 @@ export default function TrackSuggestion() {
   const [replyText, setReplyText] = useState('')
   const [replyLoading, setReplyLoading] = useState(false)
   const [replyError, setReplyError] = useState('')
+  const [responsesError, setResponsesError] = useState('')
+  const conversationRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const conversation = conversationRef.current
+    if (conversation) conversation.scrollTop = conversation.scrollHeight
+  }, [responses, suggestion?.id])
 
   const loadResponses = async (suggestionId: string) => {
     const { data, error } = await supabase
       .from('responses')
-      .select('*')
+      .select('id, suggestion_id, admin_id, response_text, decision, created_at')
       .eq('suggestion_id', suggestionId)
       .order('created_at', { ascending: true })
 
-    if (!error && data) setResponses(data as ResponseData[])
+    if (error) {
+      setResponsesError('Could not load replies for this suggestion.')
+      setResponses([])
+      return
+    }
+
+    setResponsesError('')
+    setResponses((data || []) as ResponseData[])
   }
 
   const sendReply = async (e: React.FormEvent) => {
@@ -80,6 +95,7 @@ export default function TrackSuggestion() {
     setResponses([])
     setReplyText('')
     setReplyError('')
+    setResponsesError('')
 
     if (!referenceNumber.trim()) {
       const message = 'Please enter a reference number'
@@ -92,7 +108,7 @@ export default function TrackSuggestion() {
     try {
       const { data: suggestionData, error: suggestionError } = await supabase
         .from('suggestions')
-        .select('*')
+        .select('id, reference_number, title, description, category, anonymous, status, priority, created_at, updated_at')
         .eq('reference_number', referenceNumber.trim().toUpperCase())
         .single()
 
@@ -153,7 +169,7 @@ export default function TrackSuggestion() {
           <div>
             <h2 className="section-title">Find your suggestion</h2>
             <p className="page-subtitle">
-              Use the reference number from your submission confirmation.
+              Use the reference number from your submission confirmation. Keep it private; anyone with it can view and reply.
             </p>
           </div>
         </div>
@@ -168,7 +184,7 @@ export default function TrackSuggestion() {
               id="reference-number"
               value={referenceNumber}
               onChange={(e) => setReferenceNumber(e.target.value)}
-              placeholder="Enter reference number (e.g., SG-241027-AB12)"
+              placeholder="SG-YYMMDD-XXXXXXXX"
               aria-label="Reference number"
               className="form-input uppercase"
               required
@@ -198,6 +214,12 @@ export default function TrackSuggestion() {
           <div className="alert alert--error mt-5" role="alert" aria-live="assertive">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <p>{error}</p>
+          </div>
+        )}
+        {responsesError && (
+          <div className="alert alert--error mt-5" role="alert" aria-live="assertive">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <p>{responsesError}</p>
           </div>
         )}
       </div>
@@ -240,8 +262,8 @@ export default function TrackSuggestion() {
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {getStatusIcon(suggestion.status)}
-                <span className={STATUS_COLORS[suggestion.status as keyof typeof STATUS_COLORS]}>
-                  {STATUS_LABELS[suggestion.status as keyof typeof STATUS_LABELS]}
+                <span className={STATUS_COLORS[suggestion.status as SuggestionStatus] || 'neu-badge'}>
+                  {STATUS_LABELS[suggestion.status as SuggestionStatus] || 'Unknown'}
                 </span>
               </div>
             </div>
@@ -306,7 +328,7 @@ export default function TrackSuggestion() {
             </div>
 
             <div className="neu-inset p-2 sm:p-2.5">
-              <div className="chat-scroll max-h-[320px] space-y-2 overflow-y-auto pr-1">
+              <div ref={conversationRef} className="chat-scroll max-h-[320px] space-y-2 overflow-y-auto pr-1">
                 <div className="flex items-end justify-end gap-2">
                   <div className="max-w-[78%]">
                     <div className="mb-1 flex items-center justify-end gap-2">
@@ -315,7 +337,7 @@ export default function TrackSuggestion() {
                       </span>
                       <span className="text-xs font-semibold text-[color:var(--text-primary)]">You</span>
                     </div>
-                    <div className="neu-bubble rounded-xl rounded-br-sm border-[rgba(53,184,174,0.35)] bg-[var(--primary-soft)] p-2">
+                    <div className="neu-bubble rounded-xl rounded-br-sm border-[rgba(15,78,81,0.35)] bg-[var(--primary-soft)] p-2">
                       <p className="whitespace-pre-wrap break-words text-[13px] leading-snug text-[color:var(--text-primary)]">
                         {suggestion.description}
                       </p>
@@ -382,11 +404,11 @@ export default function TrackSuggestion() {
                           <div
                             className={`neu-bubble rounded-xl px-2.5 py-1.5 ${
                               isStaff
-                                ? 'rounded-br-sm border-[rgba(53,184,174,0.35)] bg-[var(--primary-soft)]'
+                                ? 'rounded-br-sm border-[var(--status-progress-border)] bg-[var(--status-progress-bg)]'
                                 : isAccepted
-                                  ? 'rounded-bl-sm border-[rgba(63,168,118,0.30)] bg-[var(--success-soft)]'
+                                  ? 'rounded-bl-sm border-[var(--status-accepted-border)] bg-[var(--status-accepted-bg)]'
                                   : isRejected
-                                    ? 'rounded-bl-sm border-[rgba(214,90,90,0.28)] bg-[var(--danger-soft)]'
+                                    ? 'rounded-bl-sm border-[var(--status-rejected-border)] bg-[var(--status-rejected-bg)]'
                                     : 'rounded-bl-sm border-[var(--border-strong)] bg-[var(--surface)]'
                             }`}
                           >

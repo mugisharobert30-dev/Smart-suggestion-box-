@@ -57,7 +57,7 @@ export default function Home() {
       <div className="mx-auto w-full max-w-[840px] px-3 pb-10 pt-9 sm:px-5 sm:pb-14 sm:pt-12">
         <header className="relative isolate mb-7 overflow-hidden text-center sm:mb-9">
           <span
-            className="pointer-events-none absolute -left-12 top-0 h-36 w-36 rounded-full bg-[rgba(53,184,174,0.12)] blur-3xl"
+            className="pointer-events-none absolute -left-12 top-0 h-36 w-36 rounded-full bg-[rgba(15,78,81,0.12)] blur-3xl"
             aria-hidden="true"
           />
           <span
