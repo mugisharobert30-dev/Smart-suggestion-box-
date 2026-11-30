@@ -552,6 +552,28 @@ export default function AdminDashboard() {
           }
           throw error
         }
+      } else if (status && status !== selectedSuggestion.status) {
+        const payload: Record<string, unknown> = {
+          suggestion_id: selectedSuggestion.id,
+          admin_id: user.id,
+          response_text: `Status changed to ${STATUS_LABELS[status as SuggestionStatus]}.`,
+          decision
+        }
+
+        let { error } = await supabase.from('responses').insert(payload)
+
+        if (error && /decision/i.test(error.message)) {
+          delete payload.decision
+          ;({ error } = await supabase.from('responses').insert(payload))
+        }
+
+        if (error) {
+          await supabase
+            .from('suggestions')
+            .update({ status: selectedSuggestion.status, updated_at: nowIso() })
+            .eq('id', selectedSuggestion.id)
+          throw error
+        }
       }
 
       await refreshSelectedSuggestion(selectedSuggestion.id)

@@ -6,9 +6,9 @@ import { ToastProvider } from './components/ToastProvider'
 import Home from './pages/Home'
 import SubmitSuggestion from './pages/SubmitSuggestion'
 import SubmitSuccess from './pages/SubmitSuccess'
-import TrackSuggestion from './pages/TrackSuggestion'
 import AdminLogin from './pages/AdminLogin'
 import AdminDashboard from './pages/AdminDashboard'
+import StaffWorkspace from './pages/StaffWorkspace'
 
 function PublicLayout({ children }: { children: ReactNode }) {
   return (
@@ -50,7 +50,8 @@ function App() {
             <Route path="/" element={<PublicLayout><Home /></PublicLayout>} />
             <Route path="/submit" element={<PublicLayout><SubmitSuggestion /></PublicLayout>} />
             <Route path="/submit/success" element={<PublicLayout><SubmitSuccess /></PublicLayout>} />
-            <Route path="/track" element={<PublicLayout><TrackSuggestion /></PublicLayout>} />
+            <Route path="/track" element={<StaffWorkspace />} />
+            <Route path="/staff/workspace" element={<StaffWorkspace />} />
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
             <Route path="*" element={<PublicLayout><NotFound /></PublicLayout>} />

@@ -8,7 +8,12 @@ import { generateReferenceNumber } from '../utils/helpers'
 import { CATEGORY_LABELS } from '../types'
 import type { SuggestionCategory } from '../types'
 
-export default function SubmitSuggestion() {
+type SuggestionFormProps = {
+  onSubmitted?: (referenceNumber: string, title: string) => void
+  compact?: boolean
+}
+
+export function SuggestionForm({ onSubmitted, compact = false }: SuggestionFormProps) {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const [formData, setFormData] = useState({
@@ -64,12 +69,16 @@ export default function SubmitSuggestion() {
       if (submitError) throw submitError
 
       showToast('Suggestion submitted successfully.', 'success')
-      navigate('/submit/success', {
-        state: {
-          referenceNumber,
-          title: formData.title
-        }
-      })
+      if (onSubmitted) {
+        onSubmitted(referenceNumber, formData.title.trim())
+      } else {
+        navigate('/submit/success', {
+          state: {
+            referenceNumber,
+            title: formData.title
+          }
+        })
+      }
     } catch (err: any) {
       const message = err.message || 'An error occurred while submitting'
       setError(message)
@@ -80,25 +89,17 @@ export default function SubmitSuggestion() {
   }
 
   return (
-    <div className="page page--portal py-8 sm:py-10">
-      <PageHeader
-        icon={MessageSquarePlus}
-        eyebrow="New Submission"
-        title="Submit a Suggestion"
-        subtitle="Share your ideas to help improve the company. All fields marked with * are required."
-      />
+    <div className={compact ? '' : 'card'}>
+      {error && (
+        <div className={`alert alert--error ${compact ? 'mb-4' : 'mb-6'}`} role="alert" aria-live="assertive">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>{error}</p>
+        </div>
+      )}
 
-      <div className="card">
-        {error && (
-          <div className="alert alert--error mb-6" role="alert" aria-live="assertive">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <p>{error}</p>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-6" aria-busy={loading}>
+      <form onSubmit={handleSubmit} className={compact ? 'space-y-4' : 'space-y-6'} aria-busy={loading}>
           <section>
-            <div className="mb-4 flex items-start gap-3">
+            <div className={`${compact ? 'mb-2' : 'mb-4'} flex items-start gap-3`}>
               <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
                 <PenLine className="h-4 w-4" aria-hidden="true" />
               </span>
@@ -147,7 +148,7 @@ export default function SubmitSuggestion() {
                   id="description"
                   value={formData.description}
                   onChange={handleDescriptionChange}
-                  rows={6}
+                  rows={compact ? 4 : 6}
                   className="form-input"
                   placeholder="Provide detailed explanation of your suggestion..."
                   required
@@ -159,7 +160,7 @@ export default function SubmitSuggestion() {
           <div className="neu-divider" />
 
           <section>
-            <div className="mb-4 flex items-start gap-3">
+            <div className={`${compact ? 'mb-2' : 'mb-4'} flex items-start gap-3`}>
               <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
                 <ListFilter className="h-4 w-4" aria-hidden="true" />
               </span>
@@ -193,7 +194,7 @@ export default function SubmitSuggestion() {
           <div className="neu-divider" />
 
           <section>
-            <div className="mb-4 flex items-start gap-3">
+            <div className={`${compact ? 'mb-2' : 'mb-4'} flex items-start gap-3`}>
               <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
                 <UserRound className="h-4 w-4" aria-hidden="true" />
               </span>
@@ -285,8 +286,21 @@ export default function SubmitSuggestion() {
               )}
             </button>
           </div>
-        </form>
-      </div>
+      </form>
+    </div>
+  )
+}
+
+export default function SubmitSuggestion() {
+  return (
+    <div className="page page--portal py-8 sm:py-10">
+      <PageHeader
+        icon={MessageSquarePlus}
+        eyebrow="New Submission"
+        title="Submit a Suggestion"
+        subtitle="Share your ideas to help improve the company. All fields marked with * are required."
+      />
+      <SuggestionForm />
     </div>
   )
 }

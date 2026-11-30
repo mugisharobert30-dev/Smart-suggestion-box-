@@ -137,7 +137,7 @@ export default function SubmitSuccess() {
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Link
-            to="/track"
+            to="/staff/workspace"
             className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)] sm:col-span-2"
           >
             <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
@@ -145,7 +145,7 @@ export default function SubmitSuccess() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] font-semibold text-[color:var(--text-primary)]">
-                Track Status
+                Open Workspace
               </span>
               <span className="page-subtitle block text-[11px]">
                 See the latest status and management replies.

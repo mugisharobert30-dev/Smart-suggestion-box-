@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { MessageSquarePlus, Search, Shield, Home, Menu, X } from 'lucide-react'
+import { MessageSquarePlus, MessageSquare, Search, Shield, Home, Menu, X } from 'lucide-react'
 import NotificationBell from './NotificationBell'
 
 const navLinks = [
   { to: '/', label: 'Home', icon: Home, end: true },
-  { to: '/submit', label: 'Submit Suggestion', icon: MessageSquarePlus, end: false },
+  { to: '/staff/workspace?tab=submit', label: 'Submit Suggestion', icon: MessageSquarePlus, end: false },
   { to: '/track', label: 'Track Status', icon: Search, end: true },
+  { to: '/staff/workspace', label: 'Staff Workspace', icon: MessageSquare, end: true },
   { to: '/admin/login', label: 'Admin', icon: Shield, end: true },
 ]
 

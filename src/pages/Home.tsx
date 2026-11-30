@@ -94,7 +94,7 @@ export default function Home() {
 
         <section aria-label="Quick actions" className="flex flex-col gap-3 sm:gap-3.5">
           <NavCard
-            to="/submit"
+            to="/staff/workspace?tab=submit"
             title="Submit a Suggestion"
             description="Share your ideas quickly and easily. Submit anonymously or with your identity."
             icon={MessageSquarePlus}
@@ -103,9 +103,9 @@ export default function Home() {
             badgeClass="neu-badge neu-badge--accent"
           />
           <NavCard
-            to="/track"
-            title="Track Your Suggestion"
-            description="Check the status and responses to your submitted suggestions using your reference number."
+            to="/staff/workspace"
+            title="Track & Workspace"
+            description="Check status, view replies, and continue the conversation using your reference number."
             icon={Search}
             iconClass="bg-[var(--primary-soft)] text-[color:var(--accent-ink)]"
             badge="Reference required"

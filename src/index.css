@@ -263,6 +263,15 @@
     background: var(--surface-muted);
   }
 
+  .staff-workspace-shell,
+  .staff-workspace-shell .workspace-header,
+  .staff-workspace-shell .workspace-panels-area,
+  .staff-workspace-shell .neu-panel-sm,
+  .staff-workspace-shell .workspace-side-panel,
+  .staff-workspace-shell .neu-inset {
+    background-color: var(--surface);
+  }
+
   .workspace-stat {
     border-radius: 12px;
     border: 1px solid var(--border-light);

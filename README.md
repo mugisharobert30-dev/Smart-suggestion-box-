@@ -141,7 +141,7 @@ npm run dev
 ## Usage
 
 1. **Employees:** Go to the homepage and click "Submit a Suggestion" to submit ideas
-2. **Track:** Use "Track Status" with your reference number to check progress
+2. **Track:** Use "Track & Workspace" with your reference number to check progress and replies
 3. **Admins:** Login at "/admin/login" with admin credentials to manage suggestions
 
 ## Deployment
