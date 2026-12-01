@@ -46,6 +46,14 @@ const RESPOND_STATUSES = ['under_review', 'in_progress', 'accepted', 'rejected']
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]'
 
+const STATUS_MEANINGS: Record<SuggestionStatus, string> = {
+  submitted: 'Received. Waiting for management review.',
+  under_review: 'Management is reviewing this suggestion.',
+  accepted: 'Approved. Implementation is planned.',
+  in_progress: 'Management is working on this.',
+  rejected: 'Not approved at this time. Reply with the reason.'
+}
+
 const ACTION_BUTTON_CLASS = `btn w-full px-3 py-1.5 text-[11px] sm:w-auto sm:min-w-[130px] ${FOCUS_RING}`
 
 const STATUS_BUTTON_TONES: Record<
@@ -116,7 +124,6 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<'details' | 'respond'>('details')
   const [responseText, setResponseText] = useState('')
   const [pendingStatus, setPendingStatus] = useState<SuggestionStatus | ''>('')
-  const [showFullSuggestion, setShowFullSuggestion] = useState(false)
   const [responses, setResponses] = useState<Response[]>([])
   const [responsesLoading, setResponsesLoading] = useState(false)
   const [updating, setUpdating] = useState(false)
@@ -418,6 +425,19 @@ export default function AdminDashboard() {
     fetchSuggestions(updated)
   }
 
+  const activeStat = {
+    total: !filters.status && !filters.priority && !filters.search && !filters.category && !filters.assignedTo,
+    pending: filters.status === 'pending' && !filters.priority,
+    progress: filters.status === 'active' && !filters.priority,
+    priority: filters.priority === 'true' && !filters.status
+  }
+
+  const statCardClass = (variant: string, selected: boolean) => `workspace-stat ${variant} group relative mx-auto flex w-[91%] min-w-0 origin-center items-center gap-2 p-2.5 text-left transition-all duration-150 ${
+    selected
+      ? 'z-10 scale-[1.09] border-[var(--border-light)] bg-[var(--surface)] shadow-[var(--neu-shadow-sm)]'
+      : 'hover:z-10 hover:scale-[1.07] hover:border-[var(--border-light)] hover:bg-[var(--surface)] hover:shadow-[var(--neu-shadow-sm)]'
+  } ${FOCUS_RING}`
+
   const fetchStats = async () => {
     try {
       const { data: all } = await supabase.from('suggestions').select('status, priority')
@@ -637,7 +657,6 @@ export default function AdminDashboard() {
 
   const openSuggestion = (suggestion: Suggestion) => {
     setSelectedSuggestion(suggestion)
-    setShowFullSuggestion(false)
     setActiveTab('details')
   }
 
@@ -645,7 +664,6 @@ export default function AdminDashboard() {
     setSelectedSuggestion(null)
     setResponseText('')
     setPendingStatus('')
-    setShowFullSuggestion(false)
   }
 
   const applyWorkspaceFilters = async () => {
@@ -764,14 +782,15 @@ export default function AdminDashboard() {
   }
 
   const renderComposer = (idPrefix: string, includeStatus = true) => (
-    <div className="neu-panel-sm p-3">
-      <div className={`flex items-center gap-2 neu-inset-sm px-2.5 py-1.5 transition focus-within:ring-2 focus-within:ring-[var(--accent-veil)] ${FOCUS_RING}`}>
+    <div className="mt-auto shrink-0 space-y-1">
+      <div className="neu-panel-sm flex items-end gap-1.5 p-1.5">
+        <label htmlFor={`management-reply-${idPrefix}`} className="sr-only">Write a reply</label>
         <textarea
           id={`management-reply-${idPrefix}`}
           value={responseText}
           onChange={(e) => setResponseText(e.target.value)}
-          rows={1}
-          className="min-h-[24px] flex-1 resize-none border-0 bg-transparent p-0 text-sm leading-6 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
+          rows={2}
+          className="form-input h-12 min-h-[48px] flex-1 resize-none py-1.5 text-xs leading-snug"
           placeholder="Write a reply..."
           aria-label="Write a reply"
         />
@@ -779,141 +798,118 @@ export default function AdminDashboard() {
           type="button"
           onClick={() => submitResponse('')}
           disabled={updating || !responseText.trim()}
-          aria-label="Send reply"
-          title="Send reply"
-          className={`flex h-7 shrink-0 items-center gap-1 rounded-lg bg-[var(--accent)] px-2 text-[10px] font-semibold text-[var(--solid-ink)] shadow-[var(--neu-shadow-sm)] transition hover:brightness-95 disabled:opacity-50 ${FOCUS_RING}`}
+          aria-busy={updating}
+          className={`btn btn-primary h-8 shrink-0 px-2 text-xs ${FOCUS_RING}`}
         >
-          <Send className="h-3 w-3" aria-hidden="true" />
-          {updating ? 'Sending...' : 'Send a reply'}
+          {updating ? (
+            <span className="spinner" aria-hidden="true" />
+          ) : (
+            <Send className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          Send
         </button>
       </div>
       {includeStatus && (
-        <>
-          <div className="mt-2 neu-divider" />
-          <div className="mt-2">
-            {renderStatusControls()}
-          </div>
-        </>
+        <div className="neu-panel-sm p-2">
+          {renderStatusControls()}
+        </div>
       )}
     </div>
   )
 
   const renderConversation = (suggestion: Suggestion, idPrefix: string, includeStatus = true) => (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 sm:gap-1.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 rounded-lg bg-[var(--surface-muted)] px-2.5 py-1.5">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Current status</p>
+          <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+            {STATUS_LABELS[suggestion.status] || 'Unknown'}
+          </p>
+          <p className="truncate text-[10px] text-[var(--text-secondary)]">
+            {STATUS_MEANINGS[suggestion.status] || 'Status is being reviewed.'}
+          </p>
+        </div>
+        <span className={`inline-flex items-center ${STATUS_COLORS[suggestion.status] || 'neu-badge'}`}>
+          {STATUS_LABELS[suggestion.status] || 'Unknown'}
+        </span>
+      </div>
+
       <div className="chat-scroll neu-inset min-h-0 flex-1 space-y-2 overflow-y-auto p-2 sm:p-2.5">
-        <div className="flex items-end justify-start gap-2">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-muted)] text-[11px] font-bold text-[var(--text-secondary)]">
-            {suggestion.anonymous
-              ? '?'
-              : (suggestion.submitter_name?.charAt(0)?.toUpperCase() || 'S')}
+        <div className={`relative pl-6 ${responses.length > 0 ? 'pb-2' : ''}`}>
+          <span className="absolute left-0 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--border-light)] bg-[var(--surface)] text-[var(--accent-ink)]">
+            <UserRound className="h-2.5 w-2.5" aria-hidden="true" />
           </span>
-          <div className="max-w-[78%] min-w-0">
-            <div className="mb-1 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-[var(--text-primary)]">
-                {suggestion.anonymous
-                  ? 'Anonymous staff member'
-                  : (suggestion.submitter_name || 'Staff member')}
-              </span>
-              <span className="text-[11px] text-[var(--text-muted)]">
-                {formatDate(suggestion.created_at)}
-              </span>
+          {responses.length > 0 && (
+            <span className="absolute bottom-0 left-[7px] top-5 w-px bg-[var(--border-strong)]" aria-hidden="true" />
+          )}
+          <div className="rounded-xl border border-l-4 border-l-[var(--border-strong)] border-[var(--border-light)] bg-[var(--surface)] p-2.5 shadow-[var(--neu-shadow-sm)]">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Submitted by staff</p>
+              <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{formatDate(suggestion.created_at)}</span>
             </div>
-            <button
-              id={`suggestion-message-${idPrefix}`}
-              type="button"
-              onClick={() => setShowFullSuggestion((value) => !value)}
-              aria-expanded={showFullSuggestion}
-              aria-label={showFullSuggestion ? 'Show less of original suggestion' : 'Expand original suggestion'}
-              title={showFullSuggestion ? 'Show less' : 'Show full suggestion'}
-              className={`block w-full neu-bubble rounded-bl-sm px-2.5 py-1.5 text-left transition hover:bg-[var(--primary-soft)] ${FOCUS_RING}`}
-            >
-              <p className={`text-[13px] leading-snug text-[var(--text-primary)] whitespace-pre-wrap break-words ${showFullSuggestion ? '' : 'line-clamp-2'}`}>
-                {suggestion.description}
-              </p>
-            </button>
+            <p className="whitespace-pre-wrap break-words text-[12px] leading-snug text-[var(--text-primary)]">
+              {suggestion.description}
+            </p>
           </div>
         </div>
+
         {responsesLoading ? (
           <p className="flex items-center justify-center gap-2 py-2 text-xs text-[var(--text-secondary)]">
             <span className="spinner" aria-hidden="true" />
             Loading conversation...
           </p>
         ) : responses.length === 0 ? (
-          <p className="mx-auto w-fit neu-panel-sm rounded-full px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
-            No replies yet
+          <p className="mx-auto w-fit rounded-full border border-[var(--border-light)] bg-[var(--surface)] px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
+            No replies yet. Management will review this soon.
           </p>
         ) : (
           responses.map((response, index) => {
-            const previous = responses[index - 1]
             const isStaff = !response.admin_id
-            const grouped = Boolean(
-              previous &&
-                previous.admin_id === response.admin_id &&
-                previous.decision === response.decision &&
-                new Date(response.created_at).getTime() -
-                  new Date(previous.created_at).getTime() <
-                  5 * 60 * 1000
-            )
             const isAccepted = response.decision === 'accepted'
             const isRejected = response.decision === 'rejected'
+            const isStatusUpdate = response.response_text.startsWith('Status changed to ')
+            const title = isStatusUpdate
+              ? 'Status update'
+              : isStaff
+                ? 'Staff follow-up'
+                : isAccepted || isRejected
+                  ? 'Management decision'
+                  : 'Management reply'
+            const Icon = isStatusUpdate ? AlertCircle : isStaff ? UserRound : ShieldCheck
+            const tone = isAccepted
+              ? 'border-[var(--status-accepted-border)] border-l-4 border-l-[var(--status-accepted-ink)] bg-[var(--status-accepted-bg)]'
+              : isRejected
+                ? 'border-[var(--status-rejected-border)] border-l-4 border-l-[var(--status-rejected-ink)] bg-[var(--status-rejected-bg)]'
+                : isStatusUpdate
+                  ? 'border-[var(--border-strong)] border-l-4 border-l-[var(--warning)] bg-[var(--surface-muted)]'
+                  : isStaff
+                    ? 'border-[var(--border-light)] border-l-4 border-l-[var(--border-strong)] bg-[var(--surface)]'
+                    : 'border-[var(--accent-border)] border-l-4 border-l-[var(--accent)] bg-[var(--primary-soft)]'
             return (
-              <div
-                key={response.id}
-                className={`flex items-end gap-2 ${isStaff ? 'justify-start' : 'justify-end'} ${grouped ? 'mt-1' : ''}`}
-              >
-                {!grouped && isStaff && (
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-muted)] text-[11px] font-bold text-[var(--text-secondary)]">
-                    S
-                  </span>
+              <div key={response.id} className={`relative pl-6 ${index < responses.length - 1 ? 'pb-2' : ''}`}>
+                <span className="absolute left-0 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--border-light)] bg-[var(--surface)] text-[color:var(--accent-ink)]">
+                  <Icon className="h-2.5 w-2.5" aria-hidden="true" />
+                </span>
+                {index < responses.length - 1 && (
+                  <span className="absolute bottom-0 left-[7px] top-5 w-px bg-[var(--border-strong)]" aria-hidden="true" />
                 )}
-                <div className="max-w-[78%] min-w-0">
-                  {!grouped && (
-                    <div className={`mb-1 flex items-center gap-2 ${isStaff ? '' : 'justify-end'}`}>
-                      {!isStaff && (
-                        <span className="text-[11px] text-[var(--text-muted)]">
-                          {formatDate(response.created_at)}
-                        </span>
-                      )}
-                      <span className="text-xs font-semibold text-[var(--text-primary)]">
-                        {isStaff
-                          ? 'Staff member'
-                          : response.admin_id === user?.id
-                            ? 'You'
-                            : 'Management'}
-                      </span>
-                      {isStaff && (
-                        <span className="text-[11px] text-[var(--text-muted)]">
-                          {formatDate(response.created_at)}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  <div
-                    className={`neu-bubble rounded-xl px-2.5 py-1.5 ${
-                      isStaff
-                        ? 'rounded-bl-sm border-[var(--border-strong)] bg-transparent'
-                        : isAccepted
-                          ? 'rounded-br-sm border-[var(--status-accepted-border)] bg-[var(--status-accepted-bg)]'
-                          : isRejected
-                            ? 'rounded-br-sm border-[var(--status-rejected-border)] bg-[var(--status-rejected-bg)]'
-                            : 'rounded-br-sm border-[var(--status-progress-border)] bg-[var(--status-progress-bg)]'
-                    }`}
-                  >
-                    <p className="text-[13px] leading-snug text-[var(--text-primary)] whitespace-pre-wrap break-words">
-                      {response.response_text}
-                    </p>
+                <div className={`rounded-xl border p-2.5 shadow-[var(--neu-shadow-sm)] ${tone}`}>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{title}</p>
+                    <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{formatDate(response.created_at)}</span>
                   </div>
-                  {grouped && (
-                    <p className={`mt-0.5 text-[10px] text-[var(--text-muted)] ${isStaff ? 'text-left' : 'text-right'}`}>
-                      {formatDate(response.created_at)}
-                    </p>
+                  {(isAccepted || isRejected) && (
+                    <span className={`neu-badge ${isAccepted ? 'neu-badge--success' : 'neu-badge--danger'}`}>
+                      {isAccepted ? 'Accepted' : 'Rejected'}
+                    </span>
                   )}
+                  {(isAccepted || isRejected) && (
+                    <p className="mt-1 text-[10px] font-semibold text-[var(--text-secondary)]">Reason</p>
+                  )}
+                  <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-snug text-[var(--text-primary)]">
+                    {response.response_text}
+                  </p>
                 </div>
-                {!grouped && !isStaff && (
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--solid-ink)]">
-                    <UserRound className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                )}
               </div>
             )
           })
@@ -960,26 +956,26 @@ export default function AdminDashboard() {
                   type="button"
                   onClick={() => openSuggestion(suggestion)}
                   aria-current={active ? 'true' : undefined}
-                  className={`group flex w-full min-w-0 items-start gap-2.5 rounded-xl px-2 py-2 text-left transition hover:bg-[var(--primary)] hover:shadow-[var(--neu-shadow-sm)] ${FOCUS_RING} ${
+                  className={`group relative mx-auto flex w-[91%] min-w-0 origin-center items-start gap-2.5 rounded-xl border border-transparent px-2 py-2 text-left transition-all duration-150 hover:z-10 hover:scale-[1.06] hover:border-[var(--border-light)] hover:bg-[var(--surface)] hover:shadow-[var(--neu-shadow-sm)] ${FOCUS_RING} ${
                     active
-                      ? 'neu-panel-sm bg-[var(--surface)] shadow-[var(--neu-shadow-sm)]'
+                      ? 'neu-panel-sm z-10 scale-[1.08] border-[var(--border-light)] bg-[var(--surface)] shadow-[var(--neu-shadow-sm)]'
                       : ''
                   }`}
                 >
-                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${active ? 'bg-[var(--primary)] text-[var(--solid-ink)]' : 'bg-[var(--info-soft)] text-[var(--info-ink)] group-hover:bg-white/20 group-hover:text-[var(--solid-ink)]'}`}>
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${active ? 'bg-[var(--primary)] text-[var(--solid-ink)]' : 'bg-[var(--info-soft)] text-[var(--info-ink)]'}`}>
                     {avatar}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
-                      <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[var(--text-primary)] group-hover:text-[var(--solid-ink)]">
+                      <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[var(--text-primary)]">
                         {suggestion.title}
                       </span>
-                      <span className="shrink-0 text-[10px] text-[var(--text-muted)] group-hover:text-[var(--solid-ink)] group-hover:opacity-70">
+                      <span className="shrink-0 text-[10px] text-[var(--text-muted)]">
                         {formatWorkspaceTime(suggestion.updated_at || suggestion.created_at)}
                       </span>
                     </span>
                     <span className="mt-0.5 flex items-center gap-1.5">
-                      <span className="min-w-0 flex-1 truncate text-[11px] text-[var(--text-secondary)] group-hover:text-[var(--solid-ink)] group-hover:opacity-80">
+                      <span className="min-w-0 flex-1 truncate text-[11px] text-[var(--text-secondary)]">
                         {suggestion.description}
                       </span>
                       {suggestion.priority && (
@@ -987,11 +983,11 @@ export default function AdminDashboard() {
                       )}
                     </span>
                     <span className="mt-1 flex items-center gap-1.5">
-                      <span className={`inline-flex items-center ${STATUS_COLORS[suggestion.status]} group-hover:text-[var(--solid-ink)]`}>
+                      <span className={`inline-flex items-center ${STATUS_COLORS[suggestion.status]}`}>
                         {getStatusIcon(suggestion.status)}
                         <span className="ml-1">{STATUS_LABELS[suggestion.status]}</span>
                       </span>
-                      <span className="truncate font-mono text-[10px] text-[var(--text-muted)] group-hover:text-[var(--solid-ink)] group-hover:opacity-70">
+                      <span className="truncate font-mono text-[10px] text-[var(--text-muted)]">
                         {suggestion.reference_number}
                       </span>
                     </span>
@@ -1093,16 +1089,7 @@ export default function AdminDashboard() {
 
   const renderManagement = (suggestion: Suggestion, idPrefix: string, className = '') => (
     <div className={`neu-panel-sm workspace-side-panel min-w-0 space-y-2 p-2.5 sm:p-3 ${className}`}>
-      <div className="flex items-center gap-2">
-              <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--violet-soft)] text-[var(--violet-ink)]">
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-        <div className="min-w-0">
-          <p className="section-title">Management</p>
-        </div>
-      </div>
-      <div className="neu-divider" />
-      <div>
+      <div className="rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-2.5 shadow-none">
         <label htmlFor={`assignee-${idPrefix}`} className="form-label">Assigned manager</label>
         <select
           id={`assignee-${idPrefix}`}
@@ -1122,7 +1109,7 @@ export default function AdminDashboard() {
           <p className="mt-1 text-[11px] text-[var(--text-secondary)]">Only a superadmin can assign tasks.</p>
         )}
       </div>
-      <div>
+      <div className="rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-2.5 shadow-none">
         <p className="form-label">Priority</p>
         <button
           type="button"
@@ -1148,7 +1135,7 @@ export default function AdminDashboard() {
           {suggestion.priority ? 'High Priority' : 'Mark as High Priority'}
         </button>
       </div>
-      <div className="neu-inset-sm p-2">
+      <div className="rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-2.5 shadow-none">
         <p className="form-label mb-1.5">Decision</p>
         {renderStatusControls()}
       </div>
@@ -1355,53 +1342,57 @@ export default function AdminDashboard() {
             <button
               type="button"
               onClick={() => applyQuickFilter({})}
-              className={`workspace-stat workspace-stat--total group flex min-w-0 items-center gap-2 p-2.5 text-left transition hover:-translate-y-px hover:bg-[var(--primary)] ${FOCUS_RING}`}
+              aria-pressed={activeStat.total}
+              className={statCardClass('workspace-stat--total', activeStat.total)}
             >
-              <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--info-soft)] text-[var(--info-ink)] group-hover:bg-white/20 group-hover:text-[var(--solid-ink)]">
+              <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--info-soft)] text-[var(--info-ink)]">
                 <MessageSquare className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="min-w-0">
-                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)] group-hover:text-[var(--solid-ink)] group-hover:opacity-75">Total</span>
-                <span className="block text-lg font-bold text-[var(--text-primary)] group-hover:text-[var(--solid-ink)]">{stats.total}</span>
+                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Total</span>
+                <span className="block text-lg font-bold text-[var(--text-primary)]">{stats.total}</span>
               </span>
             </button>
             <button
               type="button"
               onClick={() => applyQuickFilter({ status: 'pending' })}
-              className={`workspace-stat workspace-stat--pending group flex min-w-0 items-center gap-2 p-2.5 text-left transition hover:-translate-y-px hover:bg-[var(--primary)] ${FOCUS_RING}`}
+              aria-pressed={activeStat.pending}
+              className={statCardClass('workspace-stat--pending', activeStat.pending)}
             >
-              <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--warning-soft)] text-[var(--warning-ink)] group-hover:bg-white/20 group-hover:text-[var(--solid-ink)]">
+              <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--warning-soft)] text-[var(--warning-ink)]">
                 <Clock className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="min-w-0">
-                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)] group-hover:text-[var(--solid-ink)] group-hover:opacity-75">Pending</span>
-                <span className="block text-lg font-bold text-[var(--text-primary)] group-hover:text-[var(--solid-ink)]">{stats.pending}</span>
+                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Pending</span>
+                <span className="block text-lg font-bold text-[var(--text-primary)]">{stats.pending}</span>
               </span>
             </button>
             <button
               type="button"
               onClick={() => applyQuickFilter({ status: 'active' })}
-              className={`workspace-stat workspace-stat--progress group flex min-w-0 items-center gap-2 p-2.5 text-left transition hover:-translate-y-px hover:bg-[var(--primary)] ${FOCUS_RING}`}
+              aria-pressed={activeStat.progress}
+              className={statCardClass('workspace-stat--progress', activeStat.progress)}
             >
-              <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--success-soft)] text-[var(--success-ink)] group-hover:bg-white/20 group-hover:text-[var(--solid-ink)]">
+              <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--success-soft)] text-[var(--success-ink)]">
                 <Activity className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="min-w-0">
-                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)] group-hover:text-[var(--solid-ink)] group-hover:opacity-75">Accepted / In Progress</span>
-                <span className="block text-lg font-bold text-[var(--text-primary)] group-hover:text-[var(--solid-ink)]">{stats.accepted}</span>
+                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Accepted / In Progress</span>
+                <span className="block text-lg font-bold text-[var(--text-primary)]">{stats.accepted}</span>
               </span>
             </button>
             <button
               type="button"
               onClick={() => applyQuickFilter({ priority: 'true' })}
-              className={`workspace-stat workspace-stat--priority group flex min-w-0 items-center gap-2 p-2.5 text-left transition hover:-translate-y-px hover:bg-[var(--primary)] ${FOCUS_RING}`}
+              aria-pressed={activeStat.priority}
+              className={statCardClass('workspace-stat--priority', activeStat.priority)}
             >
-              <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--violet-soft)] text-[var(--violet-ink)] group-hover:bg-white/20 group-hover:text-[var(--solid-ink)]">
+              <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--violet-soft)] text-[var(--violet-ink)]">
                 <Star className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="min-w-0">
-                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)] group-hover:text-[var(--solid-ink)] group-hover:opacity-75">Priority</span>
-                <span className="block text-lg font-bold text-[var(--text-primary)] group-hover:text-[var(--solid-ink)]">{stats.priority}</span>
+                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Priority</span>
+                <span className="block text-lg font-bold text-[var(--text-primary)]">{stats.priority}</span>
               </span>
             </button>
           </div>
@@ -1423,7 +1414,7 @@ export default function AdminDashboard() {
             </div>
           )}
 
-          <div className={`workspace-shell flex min-h-[520px] min-w-0 flex-col overflow-hidden ${showFilters ? 'h-[calc(100vh-330px)]' : 'h-[calc(100vh-230px)]'}`}>
+          <div className="staff-workspace-shell workspace-shell flex h-[560px] min-w-0 flex-col overflow-hidden">
             <div className="workspace-header flex shrink-0 items-center justify-between gap-3 px-3 py-2.5 sm:px-4">
               <div className="min-w-0">
                 <p className="section-title">{selectedSuggestion ? selectedSuggestion.title : 'Conversation'}</p>

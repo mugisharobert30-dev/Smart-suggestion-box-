@@ -176,7 +176,7 @@ export default function StaffWorkspace() {
           {responses.length > 0 && (
             <span className="absolute bottom-0 left-[7px] top-5 w-px bg-[var(--border-strong)]" aria-hidden="true" />
           )}
-          <div className="rounded-xl border border-[var(--border-light)] bg-[var(--surface)] p-2.5 shadow-[var(--neu-shadow-sm)]">
+          <div className="rounded-xl border border-l-4 border-l-[var(--border-strong)] border-[var(--border-light)] bg-[var(--surface)] p-2.5 shadow-[var(--neu-shadow-sm)]">
             <div className="mb-1 flex items-center justify-between gap-2">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Submitted by staff</p>
               <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{formatDate(suggestion!.created_at)}</span>
@@ -211,12 +211,14 @@ export default function StaffWorkspace() {
                   : 'Management reply'
             const Icon = isStatusUpdate ? AlertCircle : isStaff ? UserRound : ShieldCheck
             const tone = isAccepted
-              ? 'border-[var(--status-accepted-border)] bg-[var(--status-accepted-bg)]'
+              ? 'border-[var(--status-accepted-border)] border-l-4 border-l-[var(--status-accepted-ink)] bg-[var(--status-accepted-bg)]'
               : isRejected
-                ? 'border-[var(--status-rejected-border)] bg-[var(--status-rejected-bg)]'
+                ? 'border-[var(--status-rejected-border)] border-l-4 border-l-[var(--status-rejected-ink)] bg-[var(--status-rejected-bg)]'
                 : isStatusUpdate
-                  ? 'border-[var(--border-strong)] bg-[var(--surface-muted)]'
-                  : 'border-[var(--border-light)] bg-[var(--surface)]'
+                  ? 'border-[var(--border-strong)] border-l-4 border-l-[var(--warning)] bg-[var(--surface-muted)]'
+                  : isStaff
+                    ? 'border-[var(--border-light)] border-l-4 border-l-[var(--border-strong)] bg-[var(--surface)]'
+                    : 'border-[var(--accent-border)] border-l-4 border-l-[var(--accent)] bg-[var(--primary-soft)]'
             return (
               <div key={response.id} className={`relative pl-6 ${index < responses.length - 1 ? 'pb-2' : ''}`}>
                 <span className="absolute left-0 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--border-light)] bg-[var(--surface)] text-[color:var(--accent-ink)]">
