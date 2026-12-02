@@ -31,6 +31,10 @@ interface Suggestion {
   assigned_to?: string | null
   assigned_at?: string | null
   assigned_by?: string | null
+  needs_staff_reply?: boolean
+  needs_management_reply?: boolean
+  closed_at?: string | null
+  resolution_summary?: string | null
   created_at: string
   updated_at: string
 }
@@ -90,6 +94,10 @@ const CONFIRM_LABELS: Record<(typeof RESPOND_STATUSES)[number], string> = {
 }
 
 function getErrorMessage(error: unknown, fallback: string) {
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message?: unknown }).message
+    if (typeof message === 'string' && message.trim()) return message
+  }
   return error instanceof Error && error.message ? error.message : fallback
 }
 
@@ -124,6 +132,7 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<'details' | 'respond'>('details')
   const [responseText, setResponseText] = useState('')
   const [pendingStatus, setPendingStatus] = useState<SuggestionStatus | ''>('')
+  const [requestClarification, setRequestClarification] = useState(false)
   const [responses, setResponses] = useState<Response[]>([])
   const [responsesLoading, setResponsesLoading] = useState(false)
   const [updating, setUpdating] = useState(false)
@@ -143,6 +152,7 @@ export default function AdminDashboard() {
   const [editingAdmin, setEditingAdmin] = useState<AdminProfile | null>(null)
   const [adminEditForm, setAdminEditForm] = useState({ displayName: '', role: 'admin', password: '' })
   const adminsDialogRef = useRef<HTMLDivElement>(null)
+  const seenManagementNotificationsRef = useRef(new Set<string>())
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true)
   const [showFilters, setShowFilters] = useState(false)
@@ -362,7 +372,7 @@ export default function AdminDashboard() {
     setLoading(true)
     try {
       let query = supabase
-        .from('suggestions')
+        .from('management_suggestions')
         .select('*')
         .order('created_at', { ascending: false })
 
@@ -440,7 +450,7 @@ export default function AdminDashboard() {
 
   const fetchStats = async () => {
     try {
-      const { data: all } = await supabase.from('suggestions').select('status, priority')
+      const { data: all } = await supabase.from('management_suggestions').select('status, priority')
       if (all) {
         setStats({
           total: all.length,
@@ -456,7 +466,7 @@ export default function AdminDashboard() {
 
   const refreshSelectedSuggestion = async (suggestionId: string) => {
     const { data, error } = await supabase
-      .from('suggestions')
+      .from('management_suggestions')
       .select('*')
       .eq('id', suggestionId)
       .maybeSingle()
@@ -509,7 +519,7 @@ export default function AdminDashboard() {
     try {
       const { data, error } = await supabase
         .from('responses')
-        .select('id, suggestion_id, admin_id, response_text, decision, created_at')
+        .select('id, suggestion_id, admin_id, author_role, response_text, decision, needs_staff_reply, requires_reason, created_at')
         .eq('suggestion_id', suggestionId)
         .order('created_at', { ascending: true })
 
@@ -525,89 +535,59 @@ export default function AdminDashboard() {
 
   const submitResponse = async (statusOverride?: SuggestionStatus | '') => {
     const status = statusOverride === undefined ? pendingStatus : statusOverride
-    if (!selectedSuggestion || (!responseText.trim() && !status)) return
+    const text = responseText.trim()
+    const clarification = requestClarification
+    if (!selectedSuggestion || (!text && !status)) return
 
-    const decision =
-      status === 'accepted' || status === 'rejected'
-        ? status
-        : null
-    const sentReply = Boolean(responseText.trim())
-    const changedStatus = Boolean(status)
+    if (selectedSuggestion.closed_at) {
+      showToast('This conversation is closed.', 'error')
+      return
+    }
+
+    const isDecision = status === 'accepted' || status === 'rejected'
+    if (isDecision && !text) {
+      showToast('Add an explanation before accepting or rejecting.', 'error')
+      return
+    }
+
+    const targetStatus: SuggestionStatus = clarification ? 'under_review' : (status || selectedSuggestion.status)
 
     setUpdating(true)
     try {
-      let statusUpdated = false
-
-      if (status) {
-        const { error: statusError } = await supabase
-          .from('suggestions')
-          .update({ status, updated_at: nowIso() })
-          .eq('id', selectedSuggestion.id)
-
-        if (statusError) throw statusError
-        statusUpdated = true
-      }
-
-      if (responseText.trim()) {
-        const payload: Record<string, unknown> = {
-          suggestion_id: selectedSuggestion.id,
-          admin_id: user.id,
-          response_text: responseText.trim(),
-          decision
-        }
-
-        let { error } = await supabase.from('responses').insert(payload)
-
-        if (error && /decision/i.test(error.message)) {
-          delete payload.decision
-          ;({ error } = await supabase.from('responses').insert(payload))
-        }
-
-        if (error) {
-          if (statusUpdated) {
-            await supabase
-              .from('suggestions')
-              .update({ status: selectedSuggestion.status, updated_at: nowIso() })
-              .eq('id', selectedSuggestion.id)
-          }
-          throw error
-        }
-      } else if (status && status !== selectedSuggestion.status) {
-        const payload: Record<string, unknown> = {
-          suggestion_id: selectedSuggestion.id,
-          admin_id: user.id,
-          response_text: `Status changed to ${STATUS_LABELS[status as SuggestionStatus]}.`,
-          decision
-        }
-
-        let { error } = await supabase.from('responses').insert(payload)
-
-        if (error && /decision/i.test(error.message)) {
-          delete payload.decision
-          ;({ error } = await supabase.from('responses').insert(payload))
-        }
-
-        if (error) {
-          await supabase
-            .from('suggestions')
-            .update({ status: selectedSuggestion.status, updated_at: nowIso() })
-            .eq('id', selectedSuggestion.id)
-          throw error
-        }
+      if (!text && !clarification) {
+        const { error } = await supabase.rpc('management_set_status', {
+          p_suggestion_id: selectedSuggestion.id,
+          p_status: targetStatus
+        })
+        if (error) throw error
+      } else {
+        const { error } = await supabase.rpc('management_respond', {
+          p_suggestion_id: selectedSuggestion.id,
+          p_response_text: text,
+          p_status: targetStatus,
+          p_needs_clarification: clarification,
+          p_resolution_summary: isDecision ? text : null
+        })
+        if (error) throw error
       }
 
       await refreshSelectedSuggestion(selectedSuggestion.id)
       setResponseText('')
       setPendingStatus('')
-      fetchResponses(selectedSuggestion.id)
+      setRequestClarification(false)
+      await fetchResponses(selectedSuggestion.id)
       fetchSuggestions()
       fetchStats()
       showToast(
-        sentReply && changedStatus
-          ? 'Reply sent and status updated.'
-          : sentReply
-            ? 'Reply sent.'
-            : 'Status updated.',
+        clarification
+          ? 'Clarification requested.'
+          : isDecision
+            ? 'Decision sent.'
+            : text && status
+              ? 'Reply sent and status updated.'
+              : text
+                ? 'Reply sent.'
+                : 'Status updated.',
         'success'
       )
     } catch (error) {
@@ -616,6 +596,73 @@ export default function AdminDashboard() {
       setUpdating(false)
     }
   }
+
+  useEffect(() => {
+    if (!user || authError) return
+    let active = true
+
+    const refreshWorkspace = () => {
+      if (!active) return
+      void fetchSuggestions()
+      void fetchStats()
+      if (selectedSuggestion?.id) {
+        void fetchResponses(selectedSuggestion.id)
+        void refreshSelectedSuggestion(selectedSuggestion.id)
+      }
+    }
+
+    const loadManagementNotifications = async () => {
+      const { data, error: notificationError } = await supabase
+        .from('notifications')
+        .select('id, message')
+        .eq('recipient_role', 'management')
+        .eq('read', false)
+        .order('created_at', { ascending: true })
+        .limit(10)
+
+      if (!active || notificationError || !data?.length) return
+      data.forEach((notification) => {
+        if (seenManagementNotificationsRef.current.has(notification.id)) return
+        seenManagementNotificationsRef.current.add(notification.id)
+        showToast(notification.message, 'info')
+      })
+      await supabase.rpc('mark_management_notifications_read')
+    }
+
+    const channel = supabase
+      .channel('management-workspace-live')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'responses' },
+        refreshWorkspace
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'suggestions' },
+        refreshWorkspace
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_role=eq.management' },
+        (payload) => {
+          const notification = payload.new as { id?: string; message?: string }
+          if (notification.id) seenManagementNotificationsRef.current.add(notification.id)
+          if (notification.message) showToast(notification.message, 'info')
+        }
+      )
+      .subscribe()
+
+    void loadManagementNotifications()
+    const interval = window.setInterval(() => {
+      refreshWorkspace()
+      void loadManagementNotifications()
+    }, 12000)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+      void supabase.removeChannel(channel)
+    }
+  }, [user, authError, selectedSuggestion?.id, filters, showToast])
 
   const exportToCSV = () => {
     const headers = ['Reference', 'Title', 'Category', 'Status', 'Assigned To', 'Priority', 'Anonymous', 'Created']
@@ -658,12 +705,14 @@ export default function AdminDashboard() {
   const openSuggestion = (suggestion: Suggestion) => {
     setSelectedSuggestion(suggestion)
     setActiveTab('details')
+    setRequestClarification(false)
   }
 
   const closeSuggestion = () => {
     setSelectedSuggestion(null)
     setResponseText('')
     setPendingStatus('')
+    setRequestClarification(false)
   }
 
   const applyWorkspaceFilters = async () => {
@@ -734,12 +783,20 @@ export default function AdminDashboard() {
   }, [showAdmins, closeAdmins])
 
   const renderStatusControls = () => {
+    if (selectedSuggestion?.closed_at) {
+      return (
+        <p className="rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
+          This suggestion is closed. Status and replies are read-only.
+        </p>
+      )
+    }
     const selectedTone = pendingStatus
       ? STATUS_BUTTON_TONES[pendingStatus as (typeof RESPOND_STATUSES)[number]]
       : null
     const confirmLabel = pendingStatus
       ? CONFIRM_LABELS[pendingStatus as (typeof RESPOND_STATUSES)[number]]
       : 'Confirm Status'
+    const isDecision = pendingStatus === 'accepted' || pendingStatus === 'rejected'
     return (
       <>
         <div className="flex flex-wrap justify-center gap-2">
@@ -768,7 +825,7 @@ export default function AdminDashboard() {
           <button
             type="button"
             onClick={() => submitResponse()}
-            disabled={updating || !pendingStatus}
+            disabled={updating || !pendingStatus || (isDecision && !responseText.trim())}
             className={`${ACTION_BUTTON_CLASS} text-[var(--solid-ink)] ${
               selectedTone ? selectedTone.send : 'neu-inset-sm text-[var(--text-secondary)]'
             }`}
@@ -794,6 +851,18 @@ export default function AdminDashboard() {
           placeholder="Write a reply..."
           aria-label="Write a reply"
         />
+        <button
+          type="button"
+          onClick={() => setRequestClarification((value) => !value)}
+          disabled={updating}
+          aria-pressed={requestClarification}
+          aria-label={requestClarification ? 'Cancel clarification request' : 'Request clarification'}
+          title={requestClarification ? 'Cancel clarification request' : 'Request clarification'}
+          className={`btn h-8 shrink-0 px-2 text-xs ${requestClarification ? 'btn-primary' : 'btn-secondary'} ${FOCUS_RING}`}
+        >
+          <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+          {requestClarification ? 'Clarifying' : 'Clarify'}
+        </button>
         <button
           type="button"
           onClick={() => submitResponse('')}
@@ -834,6 +903,18 @@ export default function AdminDashboard() {
         </span>
       </div>
 
+      {suggestion.closed_at && (
+        <div className="shrink-0 rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Final outcome</p>
+          <p className="text-xs font-semibold text-[var(--text-primary)]">
+            {STATUS_LABELS[suggestion.status] || 'Closed'}
+          </p>
+          {suggestion.resolution_summary && (
+            <p className="mt-0.5 text-[10px] text-[var(--text-secondary)]">{suggestion.resolution_summary}</p>
+          )}
+        </div>
+      )}
+
       <div className="chat-scroll neu-inset min-h-0 flex-1 space-y-2 overflow-y-auto p-2 sm:p-2.5">
         <div className={`relative pl-6 ${responses.length > 0 ? 'pb-2' : ''}`}>
           <span className="absolute left-0 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--border-light)] bg-[var(--surface)] text-[var(--accent-ink)]">
@@ -864,27 +945,32 @@ export default function AdminDashboard() {
           </p>
         ) : (
           responses.map((response, index) => {
-            const isStaff = !response.admin_id
+            const isStaff = response.author_role === 'staff' || (!response.author_role && !response.admin_id)
             const isAccepted = response.decision === 'accepted'
             const isRejected = response.decision === 'rejected'
             const isStatusUpdate = response.response_text.startsWith('Status changed to ')
-            const title = isStatusUpdate
-              ? 'Status update'
-              : isStaff
-                ? 'Staff follow-up'
-                : isAccepted || isRejected
-                  ? 'Management decision'
-                  : 'Management reply'
-            const Icon = isStatusUpdate ? AlertCircle : isStaff ? UserRound : ShieldCheck
+            const isClarification = response.needs_staff_reply
+            const title = isClarification
+              ? 'Clarification requested'
+              : isStatusUpdate
+                ? 'Status update'
+                : isStaff
+                  ? 'Staff follow-up'
+                  : isAccepted || isRejected
+                    ? 'Management decision'
+                    : 'Management reply'
+            const Icon = isClarification || isStatusUpdate ? AlertCircle : isStaff ? UserRound : ShieldCheck
             const tone = isAccepted
               ? 'border-[var(--status-accepted-border)] border-l-4 border-l-[var(--status-accepted-ink)] bg-[var(--status-accepted-bg)]'
               : isRejected
                 ? 'border-[var(--status-rejected-border)] border-l-4 border-l-[var(--status-rejected-ink)] bg-[var(--status-rejected-bg)]'
-                : isStatusUpdate
-                  ? 'border-[var(--border-strong)] border-l-4 border-l-[var(--warning)] bg-[var(--surface-muted)]'
-                  : isStaff
-                    ? 'border-[var(--border-light)] border-l-4 border-l-[var(--border-strong)] bg-[var(--surface)]'
-                    : 'border-[var(--accent-border)] border-l-4 border-l-[var(--accent)] bg-[var(--primary-soft)]'
+                : isClarification
+                  ? 'border-[var(--warning)] border-l-4 border-l-[var(--warning)] bg-[var(--warning-soft)]'
+                  : isStatusUpdate
+                    ? 'border-[var(--border-strong)] border-l-4 border-l-[var(--warning)] bg-[var(--surface-muted)]'
+                    : isStaff
+                      ? 'border-[var(--border-light)] border-l-4 border-l-[var(--border-strong)] bg-[var(--surface)]'
+                      : 'border-[var(--accent-border)] border-l-4 border-l-[var(--accent)] bg-[var(--primary-soft)]'
             return (
               <div key={response.id} className={`relative pl-6 ${index < responses.length - 1 ? 'pb-2' : ''}`}>
                 <span className="absolute left-0 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--border-light)] bg-[var(--surface)] text-[color:var(--accent-ink)]">
@@ -903,6 +989,9 @@ export default function AdminDashboard() {
                       {isAccepted ? 'Accepted' : 'Rejected'}
                     </span>
                   )}
+                  {isClarification && (
+                    <span className="neu-badge neu-badge--warning">Action needed from staff</span>
+                  )}
                   {(isAccepted || isRejected) && (
                     <p className="mt-1 text-[10px] font-semibold text-[var(--text-secondary)]">Reason</p>
                   )}
@@ -915,7 +1004,13 @@ export default function AdminDashboard() {
           })
         )}
       </div>
-      {renderComposer(idPrefix, includeStatus)}
+      {suggestion.closed_at ? (
+        <p className="shrink-0 rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
+          This conversation is closed and read-only.
+        </p>
+      ) : (
+        renderComposer(idPrefix, includeStatus)
+      )}
     </div>
   )
 
@@ -990,6 +1085,9 @@ export default function AdminDashboard() {
                       <span className="truncate font-mono text-[10px] text-[var(--text-muted)]">
                         {suggestion.reference_number}
                       </span>
+                      {suggestion.needs_management_reply && (
+                        <span className="neu-badge neu-badge--warning shrink-0">Staff replied</span>
+                      )}
                     </span>
                   </span>
                 </button>

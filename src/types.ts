@@ -32,6 +32,10 @@ export interface Suggestion {
   assigned_to?: string | null
   assigned_at?: string | null
   assigned_by?: string | null
+  needs_staff_reply?: boolean
+  needs_management_reply?: boolean
+  closed_at?: string | null
+  resolution_summary?: string | null
   created_at: string
   updated_at: string
 }
@@ -40,8 +44,11 @@ export interface Response {
   id: string
   suggestion_id: string
   admin_id: string | null
+  author_role?: 'staff' | 'management' | null
   response_text: string
   decision: 'accepted' | 'rejected' | null
+  needs_staff_reply?: boolean
+  requires_reason?: boolean
   created_at: string
 }
 

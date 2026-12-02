@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { MessageSquarePlus, MessageSquare, Search, Shield, Home, Menu, X } from 'lucide-react'
+import { MessageSquarePlus, MessageSquare, Search, Shield, Home, Inbox, Menu, X } from 'lucide-react'
 import NotificationBell from './NotificationBell'
 
 const navLinks = [
@@ -34,7 +34,7 @@ export default function Navbar() {
             className={`flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3 ${focusRing}`}
           >
             <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
-              <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
+              <Inbox className="h-4 w-4" aria-hidden="true" />
             </span>
             <span className="truncate text-sm font-semibold tracking-tight text-[color:var(--text-primary)] sm:text-base">
               Smart Suggestion Box

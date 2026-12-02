@@ -168,6 +168,25 @@ export default function StaffWorkspace() {
         </span>
       </div>
 
+      {suggestion!.needs_staff_reply && !suggestion!.closed_at && (
+        <div className="shrink-0 rounded-lg border border-[var(--warning)] bg-[var(--warning-soft)] px-2.5 py-1.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--warning-ink)]">Action needed</p>
+          <p className="text-[11px] text-[var(--text-primary)]">Management needs your response.</p>
+        </div>
+      )}
+
+      {suggestion!.closed_at && (
+        <div className="shrink-0 rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Final outcome</p>
+          <p className="text-xs font-semibold text-[var(--text-primary)]">
+            {STATUS_LABELS[suggestion!.status as SuggestionStatus] || 'Closed'}
+          </p>
+          {suggestion!.resolution_summary && (
+            <p className="mt-0.5 text-[10px] text-[var(--text-secondary)]">{suggestion!.resolution_summary}</p>
+          )}
+        </div>
+      )}
+
       <div ref={conversationRef} className="chat-scroll neu-inset min-h-0 flex-1 space-y-2 overflow-y-auto p-2 sm:p-2.5">
         <div className={`relative pl-6 ${responses.length > 0 ? 'pb-2' : ''}`}>
           <span className="absolute left-0 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--border-light)] bg-[var(--surface)] text-[var(--accent-ink)]">
@@ -198,27 +217,32 @@ export default function StaffWorkspace() {
           </p>
         ) : (
           responses.map((response, index) => {
-            const isStaff = !response.admin_id
+            const isStaff = response.author_role === 'staff'
             const isAccepted = response.decision === 'accepted'
             const isRejected = response.decision === 'rejected'
             const isStatusUpdate = response.response_text.startsWith('Status changed to ')
-            const title = isStatusUpdate
-              ? 'Status update'
-              : isStaff
-                ? 'Staff follow-up'
-                : isAccepted || isRejected
-                  ? 'Management decision'
-                  : 'Management reply'
-            const Icon = isStatusUpdate ? AlertCircle : isStaff ? UserRound : ShieldCheck
+            const isClarification = response.needs_staff_reply
+            const title = isClarification
+              ? 'Clarification requested'
+              : isStatusUpdate
+                ? 'Status update'
+                : isStaff
+                  ? 'Staff follow-up'
+                  : isAccepted || isRejected
+                    ? 'Management decision'
+                    : 'Management reply'
+            const Icon = isClarification || isStatusUpdate ? AlertCircle : isStaff ? UserRound : ShieldCheck
             const tone = isAccepted
               ? 'border-[var(--status-accepted-border)] border-l-4 border-l-[var(--status-accepted-ink)] bg-[var(--status-accepted-bg)]'
               : isRejected
                 ? 'border-[var(--status-rejected-border)] border-l-4 border-l-[var(--status-rejected-ink)] bg-[var(--status-rejected-bg)]'
-                : isStatusUpdate
-                  ? 'border-[var(--border-strong)] border-l-4 border-l-[var(--warning)] bg-[var(--surface-muted)]'
-                  : isStaff
-                    ? 'border-[var(--border-light)] border-l-4 border-l-[var(--border-strong)] bg-[var(--surface)]'
-                    : 'border-[var(--accent-border)] border-l-4 border-l-[var(--accent)] bg-[var(--primary-soft)]'
+                : isClarification
+                  ? 'border-[var(--warning)] border-l-4 border-l-[var(--warning)] bg-[var(--warning-soft)]'
+                  : isStatusUpdate
+                    ? 'border-[var(--border-strong)] border-l-4 border-l-[var(--warning)] bg-[var(--surface-muted)]'
+                    : isStaff
+                      ? 'border-[var(--border-light)] border-l-4 border-l-[var(--border-strong)] bg-[var(--surface)]'
+                      : 'border-[var(--accent-border)] border-l-4 border-l-[var(--accent)] bg-[var(--primary-soft)]'
             return (
               <div key={response.id} className={`relative pl-6 ${index < responses.length - 1 ? 'pb-2' : ''}`}>
                 <span className="absolute left-0 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--border-light)] bg-[var(--surface)] text-[color:var(--accent-ink)]">
@@ -237,6 +261,9 @@ export default function StaffWorkspace() {
                       {isAccepted ? 'Accepted' : 'Rejected'}
                     </span>
                   )}
+                  {isClarification && (
+                    <span className="neu-badge neu-badge--warning">Your response is needed</span>
+                  )}
                   {(isAccepted || isRejected) && (
                     <p className="mt-1 text-[10px] font-semibold text-[var(--text-secondary)]">Reason</p>
                   )}
@@ -250,38 +277,44 @@ export default function StaffWorkspace() {
         )}
       </div>
 
-      <form onSubmit={handleReply} className="mt-auto shrink-0 space-y-1">
-        <div className="neu-panel-sm flex items-end gap-1.5 p-1.5">
-          <label htmlFor="staff-workspace-reply" className="sr-only">Reply to management</label>
-          <textarea
-            id="staff-workspace-reply"
-            rows={2}
-            value={replyText}
-            onChange={(event) => setReplyText(event.target.value)}
-            placeholder="Reply to management..."
-            className="form-input h-12 min-h-[48px] flex-1 resize-none py-1.5 text-xs leading-snug"
-          />
-          <button
-            type="submit"
-            disabled={replyLoading || !replyText.trim()}
-            aria-busy={replyLoading}
-            className={`btn btn-primary h-8 shrink-0 px-2 text-xs ${FOCUS_RING}`}
-          >
-            {replyLoading ? (
-              <span className="spinner" aria-hidden="true" />
-            ) : (
-              <Send className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            Send
-          </button>
-        </div>
-        {replyError && (
-          <p className="flex items-center gap-1 text-[10px] text-[var(--danger-ink)]" role="alert" aria-live="assertive">
-            <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-            {replyError}
-          </p>
-        )}
-      </form>
+      {suggestion!.closed_at ? (
+        <p className="mt-auto shrink-0 rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
+          This conversation is closed and read-only.
+        </p>
+      ) : (
+        <form onSubmit={handleReply} className="mt-auto shrink-0 space-y-1">
+          <div className="neu-panel-sm flex items-end gap-1.5 p-1.5">
+            <label htmlFor="staff-workspace-reply" className="sr-only">Reply to management</label>
+            <textarea
+              id="staff-workspace-reply"
+              rows={2}
+              value={replyText}
+              onChange={(event) => setReplyText(event.target.value)}
+              placeholder="Reply to management..."
+              className="form-input h-12 min-h-[48px] flex-1 resize-none py-1.5 text-xs leading-snug"
+            />
+            <button
+              type="submit"
+              disabled={replyLoading || !replyText.trim()}
+              aria-busy={replyLoading}
+              className={`btn btn-primary h-8 shrink-0 px-2 text-xs ${FOCUS_RING}`}
+            >
+              {replyLoading ? (
+                <span className="spinner" aria-hidden="true" />
+              ) : (
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              Send
+            </button>
+          </div>
+          {replyError && (
+            <p className="flex items-center gap-1 text-[10px] text-[var(--danger-ink)]" role="alert" aria-live="assertive">
+              <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+              {replyError}
+            </p>
+          )}
+        </form>
+      )}
     </div>
   )
 
@@ -303,19 +336,21 @@ export default function StaffWorkspace() {
                   # {suggestion.reference_number}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={toggleReply}
-                aria-label={replyOpen ? 'Close chat' : 'Reply to management'}
-                title={replyOpen ? 'Close chat' : 'Reply to management'}
-                className={`btn btn-ghost h-7 w-7 shrink-0 p-0 ${FOCUS_RING}`}
-              >
-                {replyOpen ? (
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-              </button>
+                <button
+                  type="button"
+                  onClick={toggleReply}
+                  aria-label={replyOpen ? 'Close chat' : suggestion.closed_at ? 'View conversation' : 'Reply to management'}
+                  title={replyOpen ? 'Close chat' : suggestion.closed_at ? 'View conversation' : 'Reply to management'}
+                  className={`btn btn-ghost h-7 w-7 shrink-0 p-0 ${FOCUS_RING}`}
+                >
+                  {replyOpen ? (
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : suggestion.closed_at ? (
+                    <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
             </div>
 
             <div className="space-y-2.5 p-2.5">
@@ -341,7 +376,19 @@ export default function StaffWorkspace() {
                 <p className="mt-1.5 text-[10px] text-[var(--text-muted)]">
                   Updated {formatWorkspaceTime(suggestion.updated_at || suggestion.created_at)}
                 </p>
+                {suggestion.needs_staff_reply && !suggestion.closed_at && (
+                  <p className="mt-1.5 rounded-md bg-[var(--warning-soft)] px-1.5 py-1 text-[10px] font-semibold text-[var(--warning-ink)]">
+                    Management needs your response.
+                  </p>
+                )}
               </div>
+
+              {suggestion.resolution_summary && (
+                <div className="rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-2.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Final outcome</p>
+                  <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-primary)]">{suggestion.resolution_summary}</p>
+                </div>
+              )}
 
               <div>
                 <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Description</p>

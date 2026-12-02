@@ -100,7 +100,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       if (!(await canViewNotifications())) return
 
       const { data, error } = await supabase
-        .from('suggestions')
+        .from('management_suggestions')
         .select('id')
         .order('created_at', { ascending: false })
         .limit(20)

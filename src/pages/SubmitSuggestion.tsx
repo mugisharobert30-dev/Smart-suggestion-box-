@@ -63,8 +63,6 @@ export function SuggestionForm({ onSubmitted, compact = false }: SuggestionFormP
           status: 'under_review',
           priority: false
         })
-        .select()
-        .single()
 
       if (submitError) throw submitError
 

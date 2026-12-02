@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, ListOrdered, MessageSquarePlus, Search, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Inbox, ListOrdered, MessageSquarePlus, Search, ShieldCheck } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 type NavCardProps = {
@@ -72,7 +72,7 @@ export default function Home() {
 
           <div className="relative mt-5 flex justify-center">
             <span className="neu-icon flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)] sm:h-14 sm:w-14">
-              <MessageSquarePlus
+              <Inbox
                 className="h-6 w-6 sm:h-7 sm:w-7"
                 strokeWidth={1.8}
                 aria-hidden="true"
