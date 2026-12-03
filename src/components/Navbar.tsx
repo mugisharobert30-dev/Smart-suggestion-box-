@@ -50,8 +50,6 @@ export default function Navbar() {
             ))}
           </div>
 
-          <NotificationBell />
-
           <button
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
@@ -66,6 +64,8 @@ export default function Navbar() {
               <Menu className="h-5 w-5" aria-hidden="true" />
             )}
           </button>
+
+          <NotificationBell />
         </div>
       </div>
 

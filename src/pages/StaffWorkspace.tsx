@@ -7,8 +7,9 @@ import {
 } from 'lucide-react'
 import NotificationBell from '../components/NotificationBell'
 import { formatDate } from '../utils/helpers'
-import { CATEGORY_LABELS, STATUS_LABELS, STATUS_COLORS } from '../types'
+import { STATUS_LABELS, STATUS_COLORS } from '../types'
 import type { SuggestionStatus } from '../types'
+import { useCategories } from '../hooks/useCategories'
 import { useSuggestionTracker } from '../hooks/useSuggestionTracker'
 import type { TrackedSuggestion } from '../hooks/useSuggestionTracker'
 import { SuggestionForm } from './SubmitSuggestion'
@@ -34,6 +35,7 @@ function formatWorkspaceTime(value: string) {
 
 export default function StaffWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const { categoryLabels } = useCategories()
   const [mainTab, setMainTab] = useState<'track' | 'submit'>(() => searchParams.get('tab') === 'submit' ? 'submit' : 'track')
   const [activeTab, setActiveTab] = useState<'conversation' | 'details'>('conversation')
   const [replyOpen, setReplyOpen] = useState(false)
@@ -64,6 +66,7 @@ export default function StaffWorkspace() {
     conversationRef,
     lookup,
     sendReply,
+    markConversationRead,
     clear
   } = useSuggestionTracker()
 
@@ -77,13 +80,14 @@ export default function StaffWorkspace() {
   }, [darkMode])
 
   const initialReference = (searchParams.get('ref') || '').trim().toUpperCase()
+  const initialChatOpen = searchParams.get('chat') === '1'
   const lastAppliedReference = useRef('')
 
-  const applyFound = useCallback((found: TrackedSuggestion) => {
+  const applyFound = useCallback((found: TrackedSuggestion, openConversation = false) => {
     lastAppliedReference.current = found.reference_number
     setSearchParams({ ref: found.reference_number })
     setActiveTab('conversation')
-    setReplyOpen(false)
+    setReplyOpen(openConversation)
   }, [setSearchParams])
 
   useEffect(() => {
@@ -91,9 +95,24 @@ export default function StaffWorkspace() {
     lastAppliedReference.current = initialReference
     setReferenceNumber(initialReference)
     void lookup(initialReference).then((found) => {
-      if (found) applyFound(found)
+      if (found) applyFound(found, initialChatOpen)
     })
-  }, [initialReference, setReferenceNumber, lookup, applyFound])
+  }, [initialReference, initialChatOpen, setReferenceNumber, lookup, applyFound])
+
+  useEffect(() => {
+    if (replyOpen) void markConversationRead()
+  }, [replyOpen, suggestion?.reference_number, markConversationRead])
+
+  useEffect(() => {
+    if (
+      initialChatOpen &&
+      initialReference &&
+      suggestion?.reference_number === initialReference
+    ) {
+      setActiveTab('conversation')
+      setReplyOpen(true)
+    }
+  }, [initialChatOpen, initialReference, suggestion?.reference_number])
 
   const handleSearch = async (event: FormEvent) => {
     event.preventDefault()
@@ -156,34 +175,10 @@ export default function StaffWorkspace() {
           Close
         </button>
       </div>
-      <div className="flex shrink-0 items-center justify-between gap-2 rounded-lg bg-[var(--surface-muted)] px-2.5 py-1.5">
-        <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Current status</p>
-          <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-            {STATUS_LABELS[suggestion!.status as SuggestionStatus] || 'Unknown'}
-          </p>
-        </div>
-        <span className={`inline-flex items-center ${STATUS_COLORS[suggestion!.status as SuggestionStatus] || 'neu-badge'}`}>
-          {STATUS_LABELS[suggestion!.status as SuggestionStatus] || 'Unknown'}
-        </span>
-      </div>
-
       {suggestion!.needs_staff_reply && !suggestion!.closed_at && (
         <div className="shrink-0 rounded-lg border border-[var(--warning)] bg-[var(--warning-soft)] px-2.5 py-1.5">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--warning-ink)]">Action needed</p>
           <p className="text-[11px] text-[var(--text-primary)]">Management needs your response.</p>
-        </div>
-      )}
-
-      {suggestion!.closed_at && (
-        <div className="shrink-0 rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1.5">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Final outcome</p>
-          <p className="text-xs font-semibold text-[var(--text-primary)]">
-            {STATUS_LABELS[suggestion!.status as SuggestionStatus] || 'Closed'}
-          </p>
-          {suggestion!.resolution_summary && (
-            <p className="mt-0.5 text-[10px] text-[var(--text-secondary)]">{suggestion!.resolution_summary}</p>
-          )}
         </div>
       )}
 
@@ -356,9 +351,8 @@ export default function StaffWorkspace() {
             <div className="space-y-2.5 p-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="neu-badge">
-                  {CATEGORY_LABELS[suggestion.category as keyof typeof CATEGORY_LABELS] || 'Other'}
+                  {categoryLabels[suggestion.category] || 'Other'}
                 </span>
-                <span className="neu-badge">{suggestion.anonymous ? 'Anonymous' : 'Named'}</span>
                 {suggestion.priority && <span className="neu-badge neu-badge--warning">Priority</span>}
               </div>
 
@@ -595,7 +589,7 @@ export default function StaffWorkspace() {
                 <p className="section-title">{suggestion ? suggestion.title : 'Conversation'}</p>
                 <p className="truncate text-[11px] text-[var(--text-secondary)]">
                   {suggestion
-                    ? `${STATUS_LABELS[suggestion.status as SuggestionStatus] || 'Unknown'} · ${CATEGORY_LABELS[suggestion.category as keyof typeof CATEGORY_LABELS] || 'Other'} · Updated ${formatWorkspaceTime(suggestion.updated_at || suggestion.created_at)}`
+                    ? `${STATUS_LABELS[suggestion.status as SuggestionStatus] || 'Unknown'} · ${categoryLabels[suggestion.category] || 'Other'} · Updated ${formatWorkspaceTime(suggestion.updated_at || suggestion.created_at)}`
                     : 'Enter a reference number to open the conversation'}
                 </p>
               </div>

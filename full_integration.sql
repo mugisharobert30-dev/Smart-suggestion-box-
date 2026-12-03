@@ -9,8 +9,31 @@ alter table public.suggestions
   add column if not exists submitter_email text,
   add column if not exists needs_staff_reply boolean not null default false,
   add column if not exists needs_management_reply boolean not null default false,
+  add column if not exists pending_staff_messages integer not null default 0,
+  add column if not exists pending_management_messages integer not null default 0,
   add column if not exists closed_at timestamptz,
   add column if not exists resolution_summary text;
+
+create table if not exists public.categories (
+  id uuid default gen_random_uuid() primary key,
+  key text not null unique,
+  label text not null,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.categories enable row level security;
+
+drop policy if exists "Anyone can view categories" on public.categories;
+create policy "Anyone can view categories" on public.categories
+  for select using (true);
+
+drop policy if exists "Admins can manage categories" on public.categories;
+create policy "Admins can manage categories" on public.categories
+  for all using (public.is_admin()) with check (public.is_admin());
+
+grant select on public.categories to anon, authenticated;
+grant insert, update, delete on public.categories to authenticated;
 
 alter table public.responses
   add column if not exists author_role text,
@@ -107,7 +130,9 @@ alter function public.notify(text, uuid, text, text, text) owner to postgres;
 revoke all on function public.notify(text, uuid, text, text, text) from public;
 grant execute on function public.notify(text, uuid, text, text, text) to authenticated;
 
-create or replace function public.get_staff_suggestion(p_reference_number text)
+drop function if exists public.get_staff_suggestion(text);
+
+create function public.get_staff_suggestion(p_reference_number text)
 returns table (
   id uuid,
   reference_number text,
@@ -118,6 +143,7 @@ returns table (
   status text,
   priority boolean,
   needs_staff_reply boolean,
+  pending_staff_messages integer,
   closed_at timestamptz,
   resolution_summary text,
   created_at timestamptz,
@@ -131,16 +157,17 @@ begin
   return query
   select
     s.id,
-    s.reference_number::text,
-    s.title::text,
-    s.description::text,
-    s.category::text,
+    s.reference_number,
+    s.title,
+    s.description,
+    s.category,
     s.anonymous,
-    s.status::text,
+    s.status,
     s.priority,
     coalesce(s.needs_staff_reply, false),
+    coalesce(s.pending_staff_messages, 0),
     s.closed_at,
-    s.resolution_summary::text,
+    s.resolution_summary,
     s.created_at,
     s.updated_at
   from public.suggestions s
@@ -170,9 +197,9 @@ as $$
 declare
   v_suggestion_id uuid;
 begin
-  select s.id into v_suggestion_id
-  from public.suggestions s
-  where upper(s.reference_number) = upper(btrim(coalesce(p_reference_number, '')));
+  select id into v_suggestion_id
+  from public.suggestions
+  where upper(reference_number) = upper(btrim(coalesce(p_reference_number, '')));
 
   if v_suggestion_id is null then
     raise exception 'Suggestion not found';
@@ -211,6 +238,7 @@ declare
   v_suggestion public.suggestions%rowtype;
   v_response_id uuid;
   v_text text := btrim(coalesce(p_response_text, ''));
+  v_pending integer;
 begin
   if v_text = '' then
     raise exception 'Reply cannot be empty';
@@ -230,6 +258,8 @@ begin
     raise exception 'This conversation is closed';
   end if;
 
+  v_pending := coalesce(v_suggestion.pending_management_messages, 0) + 1;
+
   insert into public.responses (
     suggestion_id, admin_id, author_role, response_text, decision
   )
@@ -244,6 +274,7 @@ begin
     end,
     needs_staff_reply = false,
     needs_management_reply = true,
+    pending_management_messages = v_pending,
     updated_at = now()
   where id = v_suggestion.id;
 
@@ -251,7 +282,9 @@ begin
     'management',
     v_suggestion.id,
     'staff_reply',
-    'Staff replied to ' || v_suggestion.reference_number || '.',
+    'Staff sent ' || v_pending || ' pending message' ||
+      case when v_pending = 1 then '' else 's' end ||
+      ' on ' || v_suggestion.reference_number || '.',
     v_suggestion.reference_number
   );
 
@@ -283,6 +316,7 @@ declare
   v_is_closure boolean := p_status in ('accepted', 'rejected');
   v_notification_type text;
   v_message text;
+  v_pending integer;
 begin
   if not public.is_admin() then
     raise exception 'Not authorized';
@@ -307,6 +341,8 @@ begin
   if v_suggestion.closed_at is not null then
     raise exception 'This conversation is closed';
   end if;
+
+  v_pending := coalesce(v_suggestion.pending_staff_messages, 0) + 1;
 
   insert into public.responses (
     suggestion_id,
@@ -333,6 +369,7 @@ begin
     status = p_status,
     needs_staff_reply = coalesce(p_needs_clarification, false),
     needs_management_reply = false,
+    pending_staff_messages = v_pending,
     closed_at = case when v_is_closure then now() else null end,
     resolution_summary = case when v_is_closure then coalesce(p_resolution_summary, v_text) else null end,
     updated_at = now()
@@ -340,13 +377,17 @@ begin
 
   if coalesce(p_needs_clarification, false) then
     v_notification_type := 'clarification_requested';
-    v_message := 'Management requested clarification on ' || v_suggestion.reference_number || '.';
+    v_message := 'Management requested clarification on ' || v_suggestion.reference_number ||
+      ' (' || v_pending || ' pending).';
   elsif v_is_closure then
     v_notification_type := 'final_decision';
-    v_message := 'Management closed ' || v_suggestion.reference_number || ' as ' || p_status || '.';
+    v_message := 'Management closed ' || v_suggestion.reference_number || ' as ' || p_status ||
+      ' (' || v_pending || ' pending).';
   else
     v_notification_type := 'management_reply';
-    v_message := 'Management replied to ' || v_suggestion.reference_number || '.';
+    v_message := 'Management sent ' || v_pending || ' pending message' ||
+      case when v_pending = 1 then '' else 's' end ||
+      ' on ' || v_suggestion.reference_number || '.';
   end if;
 
   perform public.notify(
@@ -373,6 +414,7 @@ as $$
 declare
   v_suggestion public.suggestions%rowtype;
   v_decision text := case when p_status in ('accepted', 'rejected') then p_status else null end;
+  v_pending integer;
 begin
   if not public.is_admin() then
     raise exception 'Not authorized';
@@ -447,9 +489,9 @@ as $$
 declare
   v_suggestion_id uuid;
 begin
-  select s.id into v_suggestion_id
-  from public.suggestions s
-  where upper(s.reference_number) = upper(btrim(coalesce(p_reference_number, '')));
+  select id into v_suggestion_id
+  from public.suggestions
+  where upper(reference_number) = upper(btrim(coalesce(p_reference_number, '')));
 
   if v_suggestion_id is null then
     return;
@@ -580,7 +622,9 @@ create trigger set_suggestion_updated_at
   before update on public.suggestions
   for each row execute function public.set_suggestion_updated_at();
 
-create or replace view public.management_suggestions as
+drop view if exists public.management_suggestions cascade;
+
+create view public.management_suggestions as
 select
   id,
   reference_number,
@@ -602,7 +646,9 @@ select
   closed_at,
   resolution_summary,
   created_at,
-  updated_at
+  updated_at,
+  pending_staff_messages,
+  pending_management_messages
 from public.suggestions
 where public.is_admin();
 

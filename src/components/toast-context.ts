@@ -8,12 +8,14 @@ export type NotificationItem = {
   tone: ToastTone
   createdAt: number
   read: boolean
+  href?: string
 }
 
 export type ToastContextValue = {
-  showToast: (message: string, tone?: ToastTone) => void
+  showToast: (message: string, tone?: ToastTone, href?: string) => void
   notifications: NotificationItem[]
   unreadCount: number
+  markRead: (id: number) => void
   markAllRead: () => void
   clearNotifications: () => void
 }

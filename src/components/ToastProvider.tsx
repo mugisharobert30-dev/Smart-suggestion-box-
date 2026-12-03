@@ -40,15 +40,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((current) => current.filter((toast) => toast.id !== id))
   }, [])
 
-  const showToast = useCallback((message: string, tone: ToastTone = 'success') => {
+  const showToast = useCallback((message: string, tone: ToastTone = 'success', href?: string) => {
     const id = Date.now() + Math.random()
     setToasts((current) => [...current.slice(-2), { id, message, tone }])
     setNotifications((current) => [
-      { id, message, tone, createdAt: Date.now(), read: false },
+      { id, message, tone, createdAt: Date.now(), read: false, href },
       ...current,
     ].slice(0, 20))
     window.setTimeout(() => dismiss(id), 4200)
   }, [dismiss])
+
+  const markRead = useCallback((id: number) => {
+    setNotifications((current) =>
+      current.map((notification) =>
+        notification.id === id ? { ...notification, read: true } : notification
+      )
+    )
+  }, [])
 
   const markAllRead = useCallback(() => {
     setNotifications((current) => current.map((notification) => ({ ...notification, read: true })))
@@ -150,8 +158,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const unreadCount = notifications.filter((notification) => !notification.read).length
 
   const value = useMemo(
-    () => ({ showToast, notifications, unreadCount, markAllRead, clearNotifications }),
-    [showToast, notifications, unreadCount, markAllRead, clearNotifications]
+    () => ({ showToast, notifications, unreadCount, markRead, markAllRead, clearNotifications }),
+    [showToast, notifications, unreadCount, markRead, markAllRead, clearNotifications]
   )
 
   return (

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Link } from 'react-router-dom'
 import { Bell, CheckCheck, Trash2 } from 'lucide-react'
 import { useToast } from './toast-context'
 
@@ -13,7 +14,7 @@ const toneColor = {
 } as const
 
 export default function NotificationBell() {
-  const { notifications, unreadCount, markAllRead, clearNotifications } = useToast()
+  const { notifications, unreadCount, markRead, markAllRead, clearNotifications } = useToast()
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState({ top: 0, right: 0 })
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -62,7 +63,7 @@ export default function NotificationBell() {
     document.addEventListener('pointerdown', handlePointerDown)
     document.addEventListener('keydown', handleKeyDown)
     requestAnimationFrame(() => {
-      const firstAction = menuRef.current?.querySelector<HTMLElement>('button')
+      const firstAction = menuRef.current?.querySelector<HTMLElement>('button, a')
       if (firstAction) firstAction.focus()
       else menuRef.current?.focus()
     })
@@ -154,25 +155,43 @@ export default function NotificationBell() {
               {notifications.length === 0 ? (
                 <p className="px-3 py-6 text-center text-xs text-[var(--text-secondary)]">No notifications yet</p>
               ) : (
-                notifications.map((notification) => (
-                  <div
-                    key={notification.id}
-                    className={`flex gap-2 border-b border-[var(--border-subtle)] px-3 py-2.5 last:border-b-0 ${
-                      notification.read ? '' : 'bg-[var(--primary-soft)]'
-                    }`}
-                  >
-                    <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${toneColor[notification.tone]}`} aria-hidden="true" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs leading-snug text-[var(--text-primary)]">{notification.message}</p>
-                      <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
-                        {new Date(notification.createdAt).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </p>
+                notifications.map((notification) => {
+                  const content = (
+                    <>
+                      <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${toneColor[notification.tone]}`} aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs leading-snug text-[var(--text-primary)]">{notification.message}</p>
+                        <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                          {new Date(notification.createdAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </p>
+                      </div>
+                    </>
+                  )
+                  const className = `flex gap-2 border-b border-[var(--border-subtle)] px-3 py-2.5 last:border-b-0 ${
+                    notification.read ? '' : 'bg-[var(--primary-soft)]'
+                  } ${notification.href ? 'transition hover:bg-[var(--surface-muted)]' : ''}`
+
+                  return notification.href ? (
+                    <Link
+                      key={notification.id}
+                      to={notification.href}
+                      onClick={() => {
+                        markRead(notification.id)
+                        setOpen(false)
+                      }}
+                      className={className}
+                    >
+                      {content}
+                    </Link>
+                  ) : (
+                    <div key={notification.id} className={className}>
+                      {content}
                     </div>
-                  </div>
-                ))
+                  )
+                })
               )}
             </div>
           </div>,

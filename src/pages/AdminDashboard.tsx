@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   LogOut, Filter, Search, Download, MessageSquare,
   Clock, CheckCircle, AlertCircle, XCircle, Star,
   UserPlus, Users, Pencil, Trash2, ShieldCheck,
   ArrowLeft, Menu, X, UserRound, Send,
-  Activity, Moon, Sun
+  Activity, Moon, Sun, Tag
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { formatDate, isAdminRole } from '../utils/helpers'
 import {
-  CATEGORY_LABELS, STATUS_LABELS, STATUS_COLORS,
+  STATUS_LABELS, STATUS_COLORS,
 } from '../types'
 import type { SuggestionCategory, SuggestionStatus, Response } from '../types'
 import { useToast } from '../components/toast-context'
+import { useCategories, type CategoryOption } from '../hooks/useCategories'
 import NotificationBell from '../components/NotificationBell'
 
 interface Suggestion {
@@ -33,6 +34,8 @@ interface Suggestion {
   assigned_by?: string | null
   needs_staff_reply?: boolean
   needs_management_reply?: boolean
+  pending_staff_messages?: number
+  pending_management_messages?: number
   closed_at?: string | null
   resolution_summary?: string | null
   created_at: string
@@ -49,14 +52,6 @@ interface AdminProfile {
 const RESPOND_STATUSES = ['under_review', 'in_progress', 'accepted', 'rejected'] as const
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]'
-
-const STATUS_MEANINGS: Record<SuggestionStatus, string> = {
-  submitted: 'Received. Waiting for management review.',
-  under_review: 'Management is reviewing this suggestion.',
-  accepted: 'Approved. Implementation is planned.',
-  in_progress: 'Management is working on this.',
-  rejected: 'Not approved at this time. Reply with the reason.'
-}
 
 const ACTION_BUTTON_CLASS = `btn w-full px-3 py-1.5 text-[11px] sm:w-auto sm:min-w-[130px] ${FOCUS_RING}`
 
@@ -105,6 +100,14 @@ function nowIso() {
   return new Date().toISOString()
 }
 
+function slugifyCategory(label: string) {
+  return label
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+}
+
 function formatWorkspaceTime(value: string) {
   const date = new Date(value)
   const today = new Date()
@@ -116,7 +119,9 @@ function formatWorkspaceTime(value: string) {
 
 export default function AdminDashboard() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { showToast } = useToast()
+  const { categories: categoryOptions, categoryLabels, refreshCategories } = useCategories()
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
   const [loading, setLoading] = useState(true)
   const [authError, setAuthError] = useState('')
@@ -132,7 +137,6 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<'details' | 'respond'>('details')
   const [responseText, setResponseText] = useState('')
   const [pendingStatus, setPendingStatus] = useState<SuggestionStatus | ''>('')
-  const [requestClarification, setRequestClarification] = useState(false)
   const [responses, setResponses] = useState<Response[]>([])
   const [responsesLoading, setResponsesLoading] = useState(false)
   const [updating, setUpdating] = useState(false)
@@ -152,6 +156,13 @@ export default function AdminDashboard() {
   const [editingAdmin, setEditingAdmin] = useState<AdminProfile | null>(null)
   const [adminEditForm, setAdminEditForm] = useState({ displayName: '', role: 'admin', password: '' })
   const adminsDialogRef = useRef<HTMLDivElement>(null)
+  const [showCategories, setShowCategories] = useState(false)
+  const [newCategoryLabel, setNewCategoryLabel] = useState('')
+  const [categorySaving, setCategorySaving] = useState(false)
+  const [categoryError, setCategoryError] = useState('')
+  const [categorySuccess, setCategorySuccess] = useState('')
+  const [editingCategory, setEditingCategory] = useState<CategoryOption | null>(null)
+  const [categoryEditLabel, setCategoryEditLabel] = useState('')
   const seenManagementNotificationsRef = useRef(new Set<string>())
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true)
@@ -201,6 +212,35 @@ export default function AdminDashboard() {
       setResponses([])
     }
   }, [selectedSuggestion?.id])
+
+  useEffect(() => {
+    if (!selectedSuggestion || selectedSuggestion.closed_at) return
+    const shouldOpen = selectedSuggestion.status === 'submitted'
+    const shouldClear = (selectedSuggestion.pending_management_messages || 0) > 0
+    if (!shouldOpen && !shouldClear) return
+
+    let active = true
+    void supabase
+      .rpc('management_open_suggestion', { p_suggestion_id: selectedSuggestion.id })
+      .then(async ({ error }) => {
+        if (!active || error) return
+        const { data } = await supabase
+          .from('management_suggestions')
+          .select('*')
+          .eq('id', selectedSuggestion.id)
+          .maybeSingle()
+        if (active && data) setSelectedSuggestion(data as Suggestion)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [
+    selectedSuggestion?.id,
+    selectedSuggestion?.status,
+    selectedSuggestion?.pending_management_messages,
+    selectedSuggestion?.closed_at
+  ])
 
   const checkAuth = async () => {
     try {
@@ -364,6 +404,133 @@ export default function AdminDashboard() {
       showToast(message, 'error')
     } finally {
       setAdminSaving(false)
+    }
+  }
+
+  const closeCategories = () => {
+    setShowCategories(false)
+    setEditingCategory(null)
+    setCategoryEditLabel('')
+  }
+
+  const createCategory = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const label = newCategoryLabel.trim()
+    const key = slugifyCategory(label)
+
+    setCategoryError('')
+    setCategorySuccess('')
+
+    if (label.length < 2) {
+      setCategoryError('Enter a category name with at least 2 characters.')
+      return
+    }
+    if (!key) {
+      setCategoryError('Use letters or numbers in the category name.')
+      return
+    }
+    if (categoryOptions.some((category) => category.key === key || category.label.toLowerCase() === label.toLowerCase())) {
+      setCategoryError('That category already exists.')
+      return
+    }
+
+    setCategorySaving(true)
+    try {
+      const { error } = await supabase.from('categories').insert({
+        key,
+        label,
+        created_by: user?.id ?? null
+      })
+      if (error) throw error
+
+      await refreshCategories()
+      setNewCategoryLabel('')
+      setCategorySuccess(`Added "${label}".`)
+      showToast('Category added.', 'success')
+    } catch (error) {
+      const message = getErrorMessage(error, 'Unable to add the category.')
+      setCategoryError(message)
+      showToast(message, 'error')
+    } finally {
+      setCategorySaving(false)
+    }
+  }
+
+  const deleteCategory = async (id: string, label: string) => {
+    if (!window.confirm(`Delete category "${label}"? Existing suggestions keep their category.`)) return
+
+    setCategoryError('')
+    setCategorySuccess('')
+    setCategorySaving(true)
+    try {
+      const { error } = await supabase.from('categories').delete().eq('id', id)
+      if (error) throw error
+
+      await refreshCategories()
+      if (editingCategory?.id === id) {
+        setEditingCategory(null)
+        setCategoryEditLabel('')
+      }
+      setCategorySuccess(`Deleted "${label}".`)
+      showToast('Category deleted.', 'success')
+    } catch (error) {
+      const message = getErrorMessage(error, 'Unable to delete the category.')
+      setCategoryError(message)
+      showToast(message, 'error')
+    } finally {
+      setCategorySaving(false)
+    }
+  }
+
+  const startEditCategory = (category: CategoryOption) => {
+    setCategoryError('')
+    setCategorySuccess('')
+    setEditingCategory(category)
+    setCategoryEditLabel(category.label)
+  }
+
+  const saveCategoryChanges = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!editingCategory) return
+
+    const label = categoryEditLabel.trim()
+    setCategoryError('')
+    setCategorySuccess('')
+
+    if (label.length < 2) {
+      setCategoryError('Enter a category name with at least 2 characters.')
+      return
+    }
+    if (
+      categoryOptions.some(
+        (category) =>
+          category.id !== editingCategory.id &&
+          category.label.toLowerCase() === label.toLowerCase()
+      )
+    ) {
+      setCategoryError('That category already exists.')
+      return
+    }
+
+    setCategorySaving(true)
+    try {
+      const { error } = await supabase
+        .from('categories')
+        .update({ label })
+        .eq('id', editingCategory.id)
+      if (error) throw error
+
+      await refreshCategories()
+      setCategorySuccess(`Updated "${label}".`)
+      showToast('Category updated.', 'success')
+      setEditingCategory(null)
+      setCategoryEditLabel('')
+    } catch (error) {
+      const message = getErrorMessage(error, 'Unable to update the category.')
+      setCategoryError(message)
+      showToast(message, 'error')
+    } finally {
+      setCategorySaving(false)
     }
   }
 
@@ -536,7 +703,6 @@ export default function AdminDashboard() {
   const submitResponse = async (statusOverride?: SuggestionStatus | '') => {
     const status = statusOverride === undefined ? pendingStatus : statusOverride
     const text = responseText.trim()
-    const clarification = requestClarification
     if (!selectedSuggestion || (!text && !status)) return
 
     if (selectedSuggestion.closed_at) {
@@ -550,11 +716,11 @@ export default function AdminDashboard() {
       return
     }
 
-    const targetStatus: SuggestionStatus = clarification ? 'under_review' : (status || selectedSuggestion.status)
+    const targetStatus: SuggestionStatus = status || selectedSuggestion.status
 
     setUpdating(true)
     try {
-      if (!text && !clarification) {
+      if (!text) {
         const { error } = await supabase.rpc('management_set_status', {
           p_suggestion_id: selectedSuggestion.id,
           p_status: targetStatus
@@ -565,7 +731,7 @@ export default function AdminDashboard() {
           p_suggestion_id: selectedSuggestion.id,
           p_response_text: text,
           p_status: targetStatus,
-          p_needs_clarification: clarification,
+          p_needs_clarification: false,
           p_resolution_summary: isDecision ? text : null
         })
         if (error) throw error
@@ -574,20 +740,17 @@ export default function AdminDashboard() {
       await refreshSelectedSuggestion(selectedSuggestion.id)
       setResponseText('')
       setPendingStatus('')
-      setRequestClarification(false)
       await fetchResponses(selectedSuggestion.id)
       fetchSuggestions()
       fetchStats()
       showToast(
-        clarification
-          ? 'Clarification requested.'
-          : isDecision
-            ? 'Decision sent.'
-            : text && status
-              ? 'Reply sent and status updated.'
-              : text
-                ? 'Reply sent.'
-                : 'Status updated.',
+        isDecision
+          ? 'Decision sent.'
+          : text && status
+            ? 'Reply sent and status updated.'
+            : text
+              ? 'Reply sent.'
+              : 'Status updated.',
         'success'
       )
     } catch (error) {
@@ -614,7 +777,7 @@ export default function AdminDashboard() {
     const loadManagementNotifications = async () => {
       const { data, error: notificationError } = await supabase
         .from('notifications')
-        .select('id, message')
+        .select('id, message, reference_number')
         .eq('recipient_role', 'management')
         .eq('read', false)
         .order('created_at', { ascending: true })
@@ -624,7 +787,11 @@ export default function AdminDashboard() {
       data.forEach((notification) => {
         if (seenManagementNotificationsRef.current.has(notification.id)) return
         seenManagementNotificationsRef.current.add(notification.id)
-        showToast(notification.message, 'info')
+        showToast(
+          notification.message,
+          'info',
+          `/admin/dashboard?ref=${encodeURIComponent(notification.reference_number)}`
+        )
       })
       await supabase.rpc('mark_management_notifications_read')
     }
@@ -645,9 +812,21 @@ export default function AdminDashboard() {
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_role=eq.management' },
         (payload) => {
-          const notification = payload.new as { id?: string; message?: string }
+          const notification = payload.new as {
+            id?: string
+            message?: string
+            reference_number?: string
+          }
           if (notification.id) seenManagementNotificationsRef.current.add(notification.id)
-          if (notification.message) showToast(notification.message, 'info')
+          if (notification.message) {
+            showToast(
+              notification.message,
+              'info',
+              notification.reference_number
+                ? `/admin/dashboard?ref=${encodeURIComponent(notification.reference_number)}`
+                : undefined
+            )
+          }
         }
       )
       .subscribe()
@@ -669,7 +848,7 @@ export default function AdminDashboard() {
     const rows = suggestions.map(s => [
       s.reference_number,
       s.title,
-      CATEGORY_LABELS[s.category],
+        categoryLabels[s.category] || 'Other',
       STATUS_LABELS[s.status],
       getAssigneeName(s.assigned_to),
       s.priority ? 'Yes' : 'No',
@@ -705,15 +884,43 @@ export default function AdminDashboard() {
   const openSuggestion = (suggestion: Suggestion) => {
     setSelectedSuggestion(suggestion)
     setActiveTab('details')
-    setRequestClarification(false)
   }
 
   const closeSuggestion = () => {
     setSelectedSuggestion(null)
     setResponseText('')
     setPendingStatus('')
-    setRequestClarification(false)
   }
+
+  const requestedReference = (searchParams.get('ref') || '').trim()
+
+  useEffect(() => {
+    if (!requestedReference || !user) return
+
+    let active = true
+    const openFromLink = async () => {
+      const { data, error } = await supabase
+        .from('management_suggestions')
+        .select('*')
+        .ilike('reference_number', requestedReference)
+        .maybeSingle()
+
+      if (!active) return
+      setSearchParams({}, { replace: true })
+      if (error || !data) {
+        showToast('Could not find the suggested conversation.', 'error')
+        return
+      }
+
+      setSelectedSuggestion(data as Suggestion)
+      setActiveTab('respond')
+    }
+
+    void openFromLink()
+    return () => {
+      active = false
+    }
+  }, [requestedReference, user, setSearchParams, showToast])
 
   const applyWorkspaceFilters = async () => {
     const data = await fetchSuggestions()
@@ -782,12 +989,44 @@ export default function AdminDashboard() {
     }
   }, [showAdmins, closeAdmins])
 
+  const reopenSuggestion = async () => {
+    if (!selectedSuggestion) return
+
+    setUpdating(true)
+    try {
+      const { error } = await supabase.rpc('management_reopen_suggestion', {
+        p_suggestion_id: selectedSuggestion.id
+      })
+      if (error) throw error
+
+      await refreshSelectedSuggestion(selectedSuggestion.id)
+      fetchSuggestions()
+      fetchStats()
+      showToast('Suggestion reopened.', 'success')
+    } catch (error) {
+      showToast(getErrorMessage(error, 'Unable to reopen the suggestion.'), 'error')
+    } finally {
+      setUpdating(false)
+    }
+  }
+
   const renderStatusControls = () => {
     if (selectedSuggestion?.closed_at) {
       return (
-        <p className="rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
-          This suggestion is closed. Status and replies are read-only.
-        </p>
+        <div className="space-y-2">
+          <p className="rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
+            This suggestion is closed. Status and replies are read-only.
+          </p>
+          <button
+            type="button"
+            onClick={() => void reopenSuggestion()}
+            disabled={updating}
+            className={`btn btn-ghost w-full px-3 py-1.5 text-[11px] ${FOCUS_RING}`}
+          >
+            <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+            {updating ? 'Reopening...' : 'Reopen Suggestion'}
+          </button>
+        </div>
       )
     }
     const selectedTone = pendingStatus
@@ -853,18 +1092,6 @@ export default function AdminDashboard() {
         />
         <button
           type="button"
-          onClick={() => setRequestClarification((value) => !value)}
-          disabled={updating}
-          aria-pressed={requestClarification}
-          aria-label={requestClarification ? 'Cancel clarification request' : 'Request clarification'}
-          title={requestClarification ? 'Cancel clarification request' : 'Request clarification'}
-          className={`btn h-8 shrink-0 px-2 text-xs ${requestClarification ? 'btn-primary' : 'btn-secondary'} ${FOCUS_RING}`}
-        >
-          <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-          {requestClarification ? 'Clarifying' : 'Clarify'}
-        </button>
-        <button
-          type="button"
           onClick={() => submitResponse('')}
           disabled={updating || !responseText.trim()}
           aria-busy={updating}
@@ -888,33 +1115,6 @@ export default function AdminDashboard() {
 
   const renderConversation = (suggestion: Suggestion, idPrefix: string, includeStatus = true) => (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 sm:gap-1.5">
-      <div className="flex shrink-0 items-center justify-between gap-2 rounded-lg bg-[var(--surface-muted)] px-2.5 py-1.5">
-        <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Current status</p>
-          <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-            {STATUS_LABELS[suggestion.status] || 'Unknown'}
-          </p>
-          <p className="truncate text-[10px] text-[var(--text-secondary)]">
-            {STATUS_MEANINGS[suggestion.status] || 'Status is being reviewed.'}
-          </p>
-        </div>
-        <span className={`inline-flex items-center ${STATUS_COLORS[suggestion.status] || 'neu-badge'}`}>
-          {STATUS_LABELS[suggestion.status] || 'Unknown'}
-        </span>
-      </div>
-
-      {suggestion.closed_at && (
-        <div className="shrink-0 rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1.5">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Final outcome</p>
-          <p className="text-xs font-semibold text-[var(--text-primary)]">
-            {STATUS_LABELS[suggestion.status] || 'Closed'}
-          </p>
-          {suggestion.resolution_summary && (
-            <p className="mt-0.5 text-[10px] text-[var(--text-secondary)]">{suggestion.resolution_summary}</p>
-          )}
-        </div>
-      )}
-
       <div className="chat-scroll neu-inset min-h-0 flex-1 space-y-2 overflow-y-auto p-2 sm:p-2.5">
         <div className={`relative pl-6 ${responses.length > 0 ? 'pb-2' : ''}`}>
           <span className="absolute left-0 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--border-light)] bg-[var(--surface)] text-[var(--accent-ink)]">
@@ -970,7 +1170,7 @@ export default function AdminDashboard() {
                     ? 'border-[var(--border-strong)] border-l-4 border-l-[var(--warning)] bg-[var(--surface-muted)]'
                     : isStaff
                       ? 'border-[var(--border-light)] border-l-4 border-l-[var(--border-strong)] bg-[var(--surface)]'
-                      : 'border-[var(--accent-border)] border-l-4 border-l-[var(--accent)] bg-[var(--primary-soft)]'
+                      : 'border-[var(--violet)] border-l-4 border-l-[var(--violet)] bg-[var(--violet-soft)]'
             return (
               <div key={response.id} className={`relative pl-6 ${index < responses.length - 1 ? 'pb-2' : ''}`}>
                 <span className="absolute left-0 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--border-light)] bg-[var(--surface)] text-[color:var(--accent-ink)]">
@@ -1130,8 +1330,8 @@ export default function AdminDashboard() {
         className="form-input py-1.5 text-xs"
       >
         <option value="">All Categories</option>
-        {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
-          <option key={key} value={key}>{label}</option>
+        {categoryOptions.map((category) => (
+          <option key={category.key} value={category.key}>{category.label}</option>
         ))}
       </select>
       <select
@@ -1301,6 +1501,21 @@ export default function AdminDashboard() {
                 Manage Admins
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                setCategoryError('')
+                setCategorySuccess('')
+                setEditingCategory(null)
+                setCategoryEditLabel('')
+                setShowCategories(true)
+                setSidebarOpen(false)
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary)] hover:text-[var(--solid-ink)] ${FOCUS_RING}`}
+            >
+              <Tag className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Manage Categories
+            </button>
             <Link
               to="/"
               onClick={() => setSidebarOpen(false)}
@@ -1568,6 +1783,156 @@ export default function AdminDashboard() {
               )}
             </div>
           </div>
+
+          {showCategories && (
+            <div
+              className="modal-backdrop"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) closeCategories()
+              }}
+            >
+              <div
+                className="modal-panel w-full max-w-lg"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="categories-dialog-title"
+              >
+                <div className="neu-nav flex shrink-0 items-center justify-between gap-2 p-4 sm:p-5">
+                  <div className="min-w-0">
+                    <span className="portal-pill">Suggestion setup</span>
+                    <h2 id="categories-dialog-title" className="mt-2 text-lg font-semibold tracking-tight text-[var(--text-primary)] sm:text-xl">
+                      Manage Categories
+                    </h2>
+                    <p className="text-sm text-[var(--text-secondary)]">Add or remove categories available on the submit form.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeCategories}
+                    aria-label="Close manage categories"
+                    title="Close manage categories"
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="chat-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+                  {categoryError && (
+                    <div className="alert alert--error" role="alert" aria-live="assertive">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{categoryError}</span>
+                    </div>
+                  )}
+                  {categorySuccess && (
+                    <div className="alert alert--success" role="status" aria-live="polite">
+                      <CheckCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{categorySuccess}</span>
+                    </div>
+                  )}
+
+                  <form onSubmit={createCategory} className="neu-panel-sm space-y-3 p-3 sm:p-4">
+                    <div className="flex items-center gap-2.5">
+                      <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--accent-ink)]">
+                        <Tag className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <h3 className="section-title">Add category</h3>
+                        <p className="page-subtitle">The new category appears immediately on the submit form.</p>
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="category-label" className="form-label">Category name</label>
+                      <input
+                        id="category-label"
+                        type="text"
+                        placeholder="e.g. Work environment"
+                        value={newCategoryLabel}
+                        onChange={(event) => setNewCategoryLabel(event.target.value)}
+                        className="form-input"
+                      />
+                    </div>
+                    <button type="submit" disabled={categorySaving} className="btn btn-primary">
+                      <Tag className="h-4 w-4" aria-hidden="true" />
+                      {categorySaving ? 'Saving...' : 'Add Category'}
+                    </button>
+                  </form>
+
+                  <div className="neu-panel-sm p-3 sm:p-4">
+                    <h3 className="section-title">Available categories</h3>
+                      <ul className="mt-2 divide-y divide-[var(--border-subtle)]">
+                        {categoryOptions.map((category) => (
+                          <li key={category.id} className="py-2">
+                            {editingCategory?.id === category.id ? (
+                              <form onSubmit={saveCategoryChanges} className="flex items-center gap-2">
+                                <label htmlFor={`edit-category-${category.id}`} className="sr-only">Category name</label>
+                                <input
+                                  id={`edit-category-${category.id}`}
+                                  type="text"
+                                  value={categoryEditLabel}
+                                  onChange={(event) => setCategoryEditLabel(event.target.value)}
+                                  className="form-input min-w-0 flex-1 py-1.5 text-sm"
+                                  autoFocus
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={categorySaving}
+                                  className={`btn btn-primary shrink-0 px-2 py-1 text-xs ${FOCUS_RING}`}
+                                >
+                                  <CheckCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingCategory(null)
+                                    setCategoryEditLabel('')
+                                  }}
+                                  className={`btn btn-ghost shrink-0 px-2 py-1 text-xs ${FOCUS_RING}`}
+                                >
+                                  Cancel
+                                </button>
+                              </form>
+                            ) : (
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm text-[var(--text-primary)]">{category.label}</p>
+                                  <p className="truncate text-[10px] text-[var(--text-muted)]">{category.key}</p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditCategory(category)}
+                                    disabled={categorySaving}
+                                    className={`btn btn-ghost px-2 py-1 text-xs ${FOCUS_RING}`}
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void deleteCategory(category.id, category.label)}
+                                    disabled={categorySaving}
+                                    className={`btn btn-ghost px-2 py-1 text-xs text-[var(--danger)] ${FOCUS_RING}`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                    Delete
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </li>
+                        ))}
+                        {categoryOptions.length === 0 && (
+                          <li className="py-3 text-center text-xs text-[var(--text-secondary)]">
+                            No categories yet. Add one above.
+                          </li>
+                        )}
+                      </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {showAdmins && (
             <div

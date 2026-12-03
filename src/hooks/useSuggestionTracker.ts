@@ -12,6 +12,7 @@ export interface TrackedSuggestion {
   status: string
   priority: boolean
   needs_staff_reply: boolean
+  pending_staff_messages: number
   closed_at: string | null
   resolution_summary: string | null
   created_at: string
@@ -172,6 +173,17 @@ export function useSuggestionTracker() {
     seenNotificationsRef.current = new Set()
   }, [])
 
+  const markConversationRead = useCallback(async () => {
+    if (!suggestion || !suggestion.pending_staff_messages) return
+    const { error: readError } = await supabase.rpc('mark_staff_messages_read', {
+      p_reference_number: suggestion.reference_number
+    })
+    if (readError) return
+    setSuggestion((current) =>
+      current ? { ...current, pending_staff_messages: 0 } : current
+    )
+  }, [suggestion])
+
   useEffect(() => {
     const conversation = conversationRef.current
     if (conversation) conversation.scrollTop = conversation.scrollHeight
@@ -195,7 +207,7 @@ export function useSuggestionTracker() {
           )
           unseen.forEach((item) => {
             seenNotificationsRef.current.add(item.id)
-            showToast(item.message, 'info')
+            showToast(item.message, 'info', `/track?ref=${encodeURIComponent(reference)}&chat=1`)
           })
           if (unseen.length > 0) {
             await supabase.rpc('mark_staff_notifications_read', { p_reference_number: reference })
@@ -236,6 +248,7 @@ export function useSuggestionTracker() {
     conversationRef,
     lookup,
     sendReply,
+    markConversationRead,
     clear
   }
 }

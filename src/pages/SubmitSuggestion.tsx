@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase'
 import PageHeader from '../components/PageHeader'
 import { useToast } from '../components/toast-context'
 import { generateReferenceNumber } from '../utils/helpers'
-import { CATEGORY_LABELS } from '../types'
+import { useCategories } from '../hooks/useCategories'
 import type { SuggestionCategory } from '../types'
 
 type SuggestionFormProps = {
@@ -16,6 +16,7 @@ type SuggestionFormProps = {
 export function SuggestionForm({ onSubmitted, compact = false }: SuggestionFormProps) {
   const navigate = useNavigate()
   const { showToast } = useToast()
+  const { categories } = useCategories()
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -60,7 +61,7 @@ export function SuggestionForm({ onSubmitted, compact = false }: SuggestionFormP
           anonymous: isAnonymous,
           submitter_name: hasIdentity ? formData.submitterName.trim() || null : null,
           submitter_email: hasIdentity ? formData.submitterEmail.trim() || null : null,
-          status: 'under_review',
+          status: 'submitted',
           priority: false
         })
 
@@ -180,9 +181,9 @@ export function SuggestionForm({ onSubmitted, compact = false }: SuggestionFormP
                 required
               >
                 <option value="">Select a category</option>
-                {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
+                {categories.map((category) => (
+                  <option key={category.key} value={category.key}>
+                    {category.label}
                   </option>
                 ))}
               </select>

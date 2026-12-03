@@ -1,11 +1,4 @@
-export type SuggestionCategory =
-  | 'workplace_improvement'
-  | 'employee_welfare'
-  | 'technology'
-  | 'safety'
-  | 'customer_service'
-  | 'cost_reduction'
-  | 'other'
+export type SuggestionCategory = string
 
 export type SuggestionStatus =
   | 'submitted'
@@ -34,6 +27,8 @@ export interface Suggestion {
   assigned_by?: string | null
   needs_staff_reply?: boolean
   needs_management_reply?: boolean
+  pending_staff_messages?: number
+  pending_management_messages?: number
   closed_at?: string | null
   resolution_summary?: string | null
   created_at: string
@@ -58,16 +53,6 @@ export interface Profile {
   display_name: string | null
   role: UserRole
   created_at: string
-}
-
-export const CATEGORY_LABELS: Record<SuggestionCategory, string> = {
-  workplace_improvement: 'Workplace Improvement',
-  employee_welfare: 'Employee Welfare',
-  technology: 'Technology',
-  safety: 'Safety',
-  customer_service: 'Customer Service',
-  cost_reduction: 'Cost Reduction',
-  other: 'Other'
 }
 
 export const STATUS_LABELS: Record<SuggestionStatus, string> = {
