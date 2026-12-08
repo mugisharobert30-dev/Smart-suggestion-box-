@@ -66,7 +66,7 @@ export default function SubmitSuccess() {
     return (
       <div className="page page--narrow py-8 sm:py-10">
         <div className="card text-center">
-          <span className="neu-icon mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
+          <span className="neu-icon mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
             <AlertCircle className="h-5 w-5" aria-hidden="true" />
           </span>
           <span className="neu-badge neu-badge--warning">No submission data</span>
@@ -138,7 +138,7 @@ export default function SubmitSuccess() {
         <div className="grid gap-3 sm:grid-cols-2">
           <Link
             to="/staff/workspace"
-            className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)] sm:col-span-2"
+            className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 transition hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)] sm:col-span-2"
           >
             <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
               <Search className="h-4 w-4" aria-hidden="true" />
@@ -158,7 +158,7 @@ export default function SubmitSuccess() {
           </Link>
           <Link
             to="/submit"
-            className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
+            className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 transition hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
           >
             <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
               <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
@@ -175,7 +175,7 @@ export default function SubmitSuccess() {
           </Link>
           <Link
             to="/"
-            className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
+            className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 transition hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
           >
             <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[color:var(--text-primary)]">
               <House className="h-4 w-4" aria-hidden="true" />

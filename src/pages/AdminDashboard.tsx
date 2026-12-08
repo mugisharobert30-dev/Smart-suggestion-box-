@@ -4,7 +4,7 @@ import {
   LogOut, Filter, Search, Download, MessageSquare,
   Clock, CheckCircle, AlertCircle, XCircle, Star,
   UserPlus, Users, Pencil, Trash2, ShieldCheck,
-  ArrowLeft, Menu, X, UserRound, Send,
+  ArrowLeft, Menu, X, UserRound, BriefcaseBusiness, Send,
   Activity, Moon, Sun, Tag
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -60,24 +60,24 @@ const STATUS_BUTTON_TONES: Record<
   { soft: string; solid: string; send: string }
 > = {
   under_review: {
-    soft: 'border-[var(--status-review-ink)] bg-[var(--status-review-ink)] text-[var(--solid-ink)] opacity-80 hover:opacity-100',
-    solid: 'border-[var(--status-review-ink)] bg-[var(--status-review-ink)] text-[var(--solid-ink)] font-bold shadow-[var(--neu-shadow-sm)] ring-1 ring-[var(--border-strong)]',
-    send: 'bg-[var(--status-review-ink)] shadow-[var(--neu-shadow-sm)] hover:brightness-95'
+    soft: 'border-[var(--status-review-border)] bg-[var(--status-review-bg)] text-[var(--status-review-ink)] hover:brightness-95',
+    solid: 'border-[var(--status-review-ink)] bg-[var(--status-review-ink)] text-[var(--solid-ink)] font-semibold',
+    send: 'bg-[var(--status-review-ink)] hover:brightness-110'
   },
   in_progress: {
-    soft: 'border-[var(--status-progress-ink)] bg-[var(--status-progress-ink)] text-[var(--solid-ink)] opacity-80 hover:opacity-100',
-    solid: 'border-[var(--status-progress-ink)] bg-[var(--status-progress-ink)] text-[var(--solid-ink)] font-bold shadow-[var(--neu-shadow-sm)] ring-1 ring-[var(--border-strong)]',
-    send: 'bg-[var(--status-progress-ink)] shadow-[var(--neu-shadow-sm)] hover:brightness-95'
+    soft: 'border-[var(--status-progress-border)] bg-[var(--status-progress-bg)] text-[var(--status-progress-ink)] hover:brightness-95',
+    solid: 'border-[var(--status-progress-ink)] bg-[var(--status-progress-ink)] text-[var(--solid-ink)] font-semibold',
+    send: 'bg-[var(--status-progress-ink)] hover:brightness-110'
   },
   accepted: {
-    soft: 'border-[var(--status-accepted-ink)] bg-[var(--status-accepted-ink)] text-[var(--solid-ink)] opacity-80 hover:opacity-100',
-    solid: 'border-[var(--status-accepted-ink)] bg-[var(--status-accepted-ink)] text-[var(--solid-ink)] font-bold shadow-[var(--neu-shadow-sm)] ring-1 ring-[var(--border-strong)]',
-    send: 'bg-[var(--status-accepted-ink)] shadow-[var(--neu-shadow-sm)] hover:brightness-95'
+    soft: 'border-[var(--status-accepted-border)] bg-[var(--status-accepted-bg)] text-[var(--status-accepted-ink)] hover:brightness-95',
+    solid: 'border-[var(--status-accepted-ink)] bg-[var(--status-accepted-ink)] text-[var(--solid-ink)] font-semibold',
+    send: 'bg-[var(--status-accepted-ink)] hover:brightness-110'
   },
   rejected: {
-    soft: 'border-[var(--status-rejected-ink)] bg-[var(--status-rejected-ink)] text-[var(--solid-ink)] opacity-80 hover:opacity-100',
-    solid: 'border-[var(--status-rejected-ink)] bg-[var(--status-rejected-ink)] text-[var(--solid-ink)] font-bold shadow-[var(--neu-shadow-sm)] ring-1 ring-[var(--border-strong)]',
-    send: 'bg-[var(--status-rejected-ink)] shadow-[var(--neu-shadow-sm)] hover:brightness-95'
+    soft: 'border-[var(--status-rejected-border)] bg-[var(--status-rejected-bg)] text-[var(--status-rejected-ink)] hover:brightness-95',
+    solid: 'border-[var(--status-rejected-ink)] bg-[var(--status-rejected-ink)] text-[var(--solid-ink)] font-semibold',
+    send: 'bg-[var(--status-rejected-ink)] hover:brightness-110'
   }
 }
 
@@ -229,7 +229,11 @@ export default function AdminDashboard() {
           .select('*')
           .eq('id', selectedSuggestion.id)
           .maybeSingle()
-        if (active && data) setSelectedSuggestion(data as Suggestion)
+        if (active && data) {
+          const next = data as Suggestion
+          setSelectedSuggestion(next)
+          setSuggestions((current) => current.map((item) => (item.id === next.id ? next : item)))
+        }
       })
 
     return () => {
@@ -609,11 +613,8 @@ export default function AdminDashboard() {
     priority: filters.priority === 'true' && !filters.status
   }
 
-  const statCardClass = (variant: string, selected: boolean) => `workspace-stat ${variant} group relative mx-auto flex w-[91%] min-w-0 origin-center items-center gap-2 p-2.5 text-left transition-all duration-150 ${
-    selected
-      ? 'z-10 scale-[1.09] border-[var(--border-light)] bg-[var(--surface)] shadow-[var(--neu-shadow-sm)]'
-      : 'hover:z-10 hover:scale-[1.07] hover:border-[var(--border-light)] hover:bg-[var(--surface)] hover:shadow-[var(--neu-shadow-sm)]'
-  } ${FOCUS_RING}`
+  const statCardClass = (variant: string, selected: boolean) =>
+    `ql-kpi ql-kpi--${variant} group relative flex min-w-0 items-center text-left ${selected ? 'is-active' : ''} ${FOCUS_RING}`
 
   const fetchStats = async () => {
     try {
@@ -648,10 +649,14 @@ export default function AdminDashboard() {
   ) => {
     setUpdating(true)
     try {
-      const { error } = await supabase
-        .from('suggestions')
-        .update({ ...updates, updated_at: nowIso() })
-        .eq('id', suggestionId)
+      const hasPriority = Object.prototype.hasOwnProperty.call(updates, 'priority')
+      const hasAssignment = Object.prototype.hasOwnProperty.call(updates, 'assigned_to')
+      const { error } = await supabase.rpc('management_update_suggestion', {
+        p_suggestion_id: suggestionId,
+        p_priority: hasPriority ? updates.priority ?? null : null,
+        p_assigned_to: hasAssignment ? updates.assigned_to ?? null : null,
+        p_clear_assignment: hasAssignment && !updates.assigned_to
+      })
 
       if (error) throw error
 
@@ -675,9 +680,7 @@ export default function AdminDashboard() {
       ? `Assigned to ${getAssigneeName(assignedTo)}.`
       : 'Assignment removed.'
     await updateSuggestion(selectedSuggestion.id, {
-      assigned_to: assignedTo,
-      assigned_at: assignedTo ? nowIso() : null,
-      assigned_by: assignedTo ? user.id : null
+      assigned_to: assignedTo
     }, message)
   }
 
@@ -1051,7 +1054,7 @@ export default function AdminDashboard() {
                 aria-pressed={pendingStatus === key}
                 aria-label={`Set status to ${label}`}
                 title={`Set status to ${label}`}
-                className={`neu-panel-sm flex h-8 w-24 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-1 text-[11px] font-medium transition disabled:opacity-50 ${FOCUS_RING} ${
+                className={`flex h-8 w-24 shrink-0 items-center justify-center whitespace-nowrap rounded-[6px] border px-1 text-[11px] font-medium transition-[background-color,border-color,color] duration-150 disabled:opacity-50 ${FOCUS_RING} ${
                   pendingStatus === key ? tone.solid : tone.soft
                 }`}
               >
@@ -1065,8 +1068,8 @@ export default function AdminDashboard() {
             type="button"
             onClick={() => submitResponse()}
             disabled={updating || !pendingStatus || (isDecision && !responseText.trim())}
-            className={`${ACTION_BUTTON_CLASS} text-[var(--solid-ink)] ${
-              selectedTone ? selectedTone.send : 'neu-inset-sm text-[var(--text-secondary)]'
+            className={`${ACTION_BUTTON_CLASS} border-transparent text-[var(--solid-ink)] ${
+              selectedTone ? selectedTone.send : 'border-[var(--border-light)] bg-[var(--surface-muted)] text-[var(--text-secondary)]'
             }`}
           >
             <CheckCircle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1079,7 +1082,7 @@ export default function AdminDashboard() {
 
   const renderComposer = (idPrefix: string, includeStatus = true) => (
     <div className="mt-auto shrink-0 space-y-1">
-      <div className="neu-panel-sm flex items-end gap-1.5 p-1.5">
+      <div className="ql-inset flex items-end gap-1.5 p-1.5">
         <label htmlFor={`management-reply-${idPrefix}`} className="sr-only">Write a reply</label>
         <textarea
           id={`management-reply-${idPrefix}`}
@@ -1106,7 +1109,7 @@ export default function AdminDashboard() {
         </button>
       </div>
       {includeStatus && (
-        <div className="neu-panel-sm p-2">
+        <div className="ql-inset p-2">
           {renderStatusControls()}
         </div>
       )}
@@ -1114,16 +1117,33 @@ export default function AdminDashboard() {
   )
 
   const renderConversation = (suggestion: Suggestion, idPrefix: string, includeStatus = true) => (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 sm:gap-1.5">
+    <div className="ql-card ql-card--base flex min-h-0 min-w-0 flex-col gap-1 sm:gap-1.5">
+      <div className="ql-thread__header px-3 py-2.5">
+        <div className="flex min-w-0 items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Active request</p>
+            <h2 className="mt-1 break-words text-sm font-semibold leading-snug text-[var(--text-primary)] [overflow-wrap:anywhere]">
+              {suggestion.title}
+            </h2>
+            <p className="mt-1 break-all font-mono text-[11px] text-[var(--text-secondary)]">
+              Ref: {suggestion.reference_number}
+            </p>
+          </div>
+          <span className={`inline-flex shrink-0 items-center ${STATUS_COLORS[suggestion.status]}`}>
+            {getStatusIcon(suggestion.status)}
+            <span className="ml-1">{STATUS_LABELS[suggestion.status]}</span>
+          </span>
+        </div>
+      </div>
       <div className="chat-scroll neu-inset min-h-0 flex-1 space-y-2 overflow-y-auto p-2 sm:p-2.5">
-        <div className={`relative pl-6 ${responses.length > 0 ? 'pb-2' : ''}`}>
-          <span className="absolute left-0 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--border-light)] bg-[var(--surface)] text-[var(--accent-ink)]">
-            <UserRound className="h-2.5 w-2.5" aria-hidden="true" />
+        <div className={`relative pl-9 ${responses.length > 0 ? 'pb-2' : ''}`}>
+          <span className="absolute left-0 top-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--info-soft)] text-[var(--info-ink)]">
+            <UserRound className="h-4 w-4" aria-hidden="true" />
           </span>
           {responses.length > 0 && (
-            <span className="absolute bottom-0 left-[7px] top-5 w-px bg-[var(--border-strong)]" aria-hidden="true" />
+            <span className="absolute bottom-0 left-[13px] top-8 w-px bg-[var(--border-strong)]" aria-hidden="true" />
           )}
-          <div className="rounded-xl border border-l-4 border-l-[var(--border-strong)] border-[var(--border-light)] bg-[var(--surface)] p-2.5 shadow-[var(--neu-shadow-sm)]">
+          <div className="rounded-[6px] border border-l-4 border-l-[var(--border-strong)] border-[var(--border-light)] bg-[var(--surface)] p-2.5">
             <div className="mb-1 flex items-center justify-between gap-2">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Submitted by staff</p>
               <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{formatDate(suggestion.created_at)}</span>
@@ -1159,7 +1179,8 @@ export default function AdminDashboard() {
                   : isAccepted || isRejected
                     ? 'Management decision'
                     : 'Management reply'
-            const Icon = isClarification || isStatusUpdate ? AlertCircle : isStaff ? UserRound : ShieldCheck
+            const RoleIcon = isStaff ? UserRound : BriefcaseBusiness
+            const StatusIcon = isClarification || isStatusUpdate ? AlertCircle : RoleIcon
             const tone = isAccepted
               ? 'border-[var(--status-accepted-border)] border-l-4 border-l-[var(--status-accepted-ink)] bg-[var(--status-accepted-bg)]'
               : isRejected
@@ -1172,16 +1193,19 @@ export default function AdminDashboard() {
                       ? 'border-[var(--border-light)] border-l-4 border-l-[var(--border-strong)] bg-[var(--surface)]'
                       : 'border-[var(--violet)] border-l-4 border-l-[var(--violet)] bg-[var(--violet-soft)]'
             return (
-              <div key={response.id} className={`relative pl-6 ${index < responses.length - 1 ? 'pb-2' : ''}`}>
-                <span className="absolute left-0 top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--border-light)] bg-[var(--surface)] text-[color:var(--accent-ink)]">
-                  <Icon className="h-2.5 w-2.5" aria-hidden="true" />
+              <div key={response.id} className={`relative pl-9 ${index < responses.length - 1 ? 'pb-2' : ''}`}>
+                <span className={`absolute left-0 top-0.5 flex h-7 w-7 items-center justify-center rounded-full border bg-[var(--surface)] ${isStaff ? 'border-[var(--border-strong)] bg-[var(--info-soft)] text-[var(--info-ink)]' : 'border-[var(--violet)] bg-[var(--violet-soft)] text-[var(--violet-ink)]'}`}>
+                  <RoleIcon className="h-4 w-4" aria-hidden="true" />
                 </span>
                 {index < responses.length - 1 && (
-                  <span className="absolute bottom-0 left-[7px] top-5 w-px bg-[var(--border-strong)]" aria-hidden="true" />
+                  <span className="absolute bottom-0 left-[13px] top-8 w-px bg-[var(--border-strong)]" aria-hidden="true" />
                 )}
-                <div className={`rounded-xl border p-2.5 shadow-[var(--neu-shadow-sm)] ${tone}`}>
+                <div className={`rounded-[6px] border p-2.5 ${tone}`}>
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{title}</p>
+                    <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                      <StatusIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{title}</span>
+                    </p>
                     <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{formatDate(response.created_at)}</span>
                   </div>
                   {(isAccepted || isRejected) && (
@@ -1218,7 +1242,7 @@ export default function AdminDashboard() {
     const items = suggestions
 
     return (
-      <div className={`neu-panel-sm workspace-side-panel flex min-w-0 flex-col p-2.5 sm:p-3 ${className}`}>
+      <div className={`ql-card ql-card--low neu-panel-sm workspace-side-panel flex min-h-0 min-w-0 flex-col overflow-hidden p-2.5 sm:p-3 ${className}`}>
         <div className="mb-2 flex items-center gap-2.5 px-0.5">
           <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--info-soft)] text-[var(--info-ink)]">
             <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1229,7 +1253,7 @@ export default function AdminDashboard() {
           </div>
           <span className="neu-badge neu-badge--accent shrink-0">{suggestions.length}</span>
         </div>
-        <div className="chat-scroll -mx-1 min-h-0 flex-1 space-y-1 overflow-y-auto px-1">
+        <div className="chat-scroll -mx-1 min-h-0 flex-1 divide-y divide-[var(--border-subtle)] overflow-y-auto px-1">
           {authError ? (
             <p className="py-6 text-xs text-[var(--danger-ink)]" role="alert">{authError}</p>
           ) : loading ? (
@@ -1245,17 +1269,14 @@ export default function AdminDashboard() {
               const avatar = suggestion.anonymous
                 ? '?'
                 : (suggestion.submitter_name?.charAt(0)?.toUpperCase() || suggestion.title.charAt(0).toUpperCase())
+              const pendingReplies = suggestion.pending_management_messages || (suggestion.needs_management_reply ? 1 : 0)
               return (
                 <button
                   key={suggestion.id}
                   type="button"
                   onClick={() => openSuggestion(suggestion)}
                   aria-current={active ? 'true' : undefined}
-                  className={`group relative mx-auto flex w-[91%] min-w-0 origin-center items-start gap-2.5 rounded-xl border border-transparent px-2 py-2 text-left transition-all duration-150 hover:z-10 hover:scale-[1.06] hover:border-[var(--border-light)] hover:bg-[var(--surface)] hover:shadow-[var(--neu-shadow-sm)] ${FOCUS_RING} ${
-                    active
-                      ? 'neu-panel-sm z-10 scale-[1.08] border-[var(--border-light)] bg-[var(--surface)] shadow-[var(--neu-shadow-sm)]'
-                      : ''
-                  }`}
+                  className={`workspace-row group mx-auto flex w-full min-w-0 items-start gap-2.5 px-2.5 py-2.5 text-left workspace-row--${suggestion.status} ${active ? 'is-selected' : ''} ${FOCUS_RING}`}
                 >
                   <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${active ? 'bg-[var(--primary)] text-[var(--solid-ink)]' : 'bg-[var(--info-soft)] text-[var(--info-ink)]'}`}>
                     {avatar}
@@ -1277,16 +1298,18 @@ export default function AdminDashboard() {
                         <Star className="h-3 w-3 shrink-0 fill-current text-[var(--warning)]" aria-hidden="true" />
                       )}
                     </span>
-                    <span className="mt-1 flex items-center gap-1.5">
+                    <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
                       <span className={`inline-flex items-center ${STATUS_COLORS[suggestion.status]}`}>
                         {getStatusIcon(suggestion.status)}
                         <span className="ml-1">{STATUS_LABELS[suggestion.status]}</span>
                       </span>
-                      <span className="truncate font-mono text-[10px] text-[var(--text-muted)]">
+                      <span className="max-w-full truncate font-mono text-[10px] text-[var(--text-muted)] [overflow-wrap:anywhere]">
                         {suggestion.reference_number}
                       </span>
-                      {suggestion.needs_management_reply && (
-                        <span className="neu-badge neu-badge--warning shrink-0">Staff replied</span>
+                      {pendingReplies > 0 && (
+                        <span className="neu-badge neu-badge--warning shrink-0">
+                          {pendingReplies} new {pendingReplies === 1 ? 'reply' : 'replies'}
+                        </span>
                       )}
                     </span>
                   </span>
@@ -1300,7 +1323,7 @@ export default function AdminDashboard() {
   }
 
   const renderWorkspacePlaceholder = (title: string, description: string, icon: React.ReactNode, tinted = false) => (
-    <div className={`neu-panel-sm flex min-h-0 min-w-0 flex-col items-center justify-center gap-2 p-4 text-center ${tinted ? 'workspace-side-panel' : ''}`}>
+    <div className={`ql-card ql-card--base neu-panel-sm flex min-h-0 min-w-0 flex-col items-center justify-center gap-2 p-4 text-center ${tinted ? 'workspace-side-panel' : ''}`}>
       <span className="neu-icon flex h-10 w-10 items-center justify-center rounded-xl text-[var(--accent-ink)]">{icon}</span>
       <p className="text-sm font-semibold text-[var(--text-primary)]">{title}</p>
       <p className="page-subtitle">{description}</p>
@@ -1386,8 +1409,8 @@ export default function AdminDashboard() {
   )
 
   const renderManagement = (suggestion: Suggestion, idPrefix: string, className = '') => (
-    <div className={`neu-panel-sm workspace-side-panel min-w-0 space-y-2 p-2.5 sm:p-3 ${className}`}>
-      <div className="rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-2.5 shadow-none">
+    <div className={`ql-card ql-card--high neu-panel-sm workspace-side-panel min-h-0 min-w-0 space-y-3 p-2.5 sm:p-3 ${className}`}>
+      <div className="border-b border-[var(--border-light)] pb-3">
         <label htmlFor={`assignee-${idPrefix}`} className="form-label">Assigned manager</label>
         <select
           id={`assignee-${idPrefix}`}
@@ -1407,7 +1430,7 @@ export default function AdminDashboard() {
           <p className="mt-1 text-[11px] text-[var(--text-secondary)]">Only a superadmin can assign tasks.</p>
         )}
       </div>
-      <div className="rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-2.5 shadow-none">
+      <div className="border-b border-[var(--border-light)] pb-3">
         <p className="form-label">Priority</p>
         <button
           type="button"
@@ -1423,17 +1446,17 @@ export default function AdminDashboard() {
           aria-pressed={suggestion.priority}
           aria-label={suggestion.priority ? 'Remove high priority flag' : 'Mark as high priority'}
           title={suggestion.priority ? 'Remove high priority flag' : 'Mark as high priority'}
-          className={`flex w-full items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs transition disabled:opacity-50 ${FOCUS_RING} ${
+          className={`flex w-full items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs transition-[background-color,border-color,color] duration-150 disabled:opacity-50 ${FOCUS_RING} ${
             suggestion.priority
-              ? 'border-[rgba(15,78,81,0.42)] bg-[var(--primary-soft)] text-[var(--accent-ink)]'
-              : `neu-inset-sm text-[var(--text-primary)]`
+              ? 'border-[var(--status-review-border)] bg-[var(--warning-soft)] text-[var(--warning-ink)]'
+              : 'border-[var(--border-light)] bg-transparent text-[var(--text-primary)] hover:bg-[var(--surface-muted)]'
           }`}
         >
-          <Star className={`h-4 w-4 ${suggestion.priority ? 'fill-current text-[var(--accent)]' : ''}`} aria-hidden="true" />
+          <Star className={`h-4 w-4 ${suggestion.priority ? 'fill-current text-[var(--warning)]' : ''}`} aria-hidden="true" />
           {suggestion.priority ? 'High Priority' : 'Mark as High Priority'}
         </button>
       </div>
-      <div className="rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-2.5 shadow-none">
+      <div>
         <p className="form-label mb-1.5">Decision</p>
         {renderStatusControls()}
       </div>
@@ -1447,11 +1470,11 @@ export default function AdminDashboard() {
           type="button"
           aria-label="Close navigation"
           onClick={() => setSidebarOpen(false)}
-          className={`fixed inset-0 z-30 bg-[rgba(28,42,40,0.38)] backdrop-blur-[2px] lg:hidden ${FOCUS_RING}`}
+          className={`fixed inset-0 z-30 bg-[rgba(20,28,26,0.45)] lg:hidden ${FOCUS_RING}`}
         />
       )}
 
-      <aside className={`neu-nav fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col border-r-0 transition-transform duration-200 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} ${sidebarCollapsed ? 'lg:-translate-x-full' : 'lg:translate-x-0'}`}>
+      <aside className={`neu-nav fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col border-r border-[var(--border-light)] transition-transform duration-200 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} ${sidebarCollapsed ? 'lg:-translate-x-full' : 'lg:translate-x-0'}`}>
         <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-[var(--border-strong)] px-5">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)] text-[var(--solid-ink)]">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
@@ -1464,7 +1487,6 @@ export default function AdminDashboard() {
               Management
             </span>
           </span>
-          <NotificationBell />
           <button
             type="button"
             onClick={() => {
@@ -1495,7 +1517,7 @@ export default function AdminDashboard() {
                   setShowAdmins(true)
                   setSidebarOpen(false)
                 }}
-                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary)] hover:text-[var(--solid-ink)] ${FOCUS_RING}`}
+                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
               >
                 <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
                 Manage Admins
@@ -1511,7 +1533,7 @@ export default function AdminDashboard() {
                 setShowCategories(true)
                 setSidebarOpen(false)
               }}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary)] hover:text-[var(--solid-ink)] ${FOCUS_RING}`}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
             >
               <Tag className="h-4 w-4 shrink-0" aria-hidden="true" />
               Manage Categories
@@ -1519,7 +1541,7 @@ export default function AdminDashboard() {
             <Link
               to="/"
               onClick={() => setSidebarOpen(false)}
-              className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary)] hover:text-[var(--solid-ink)] ${FOCUS_RING}`}
+              className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
             >
               <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
               Back to Site
@@ -1540,7 +1562,7 @@ export default function AdminDashboard() {
               className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition ${FOCUS_RING} ${
                 showFilters
                   ? 'bg-[var(--primary)] text-[var(--solid-ink)]'
-                  : 'text-[var(--text-primary)] hover:bg-[var(--primary)] hover:text-[var(--solid-ink)]'
+                  : 'text-[var(--text-primary)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Filter className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -1554,7 +1576,7 @@ export default function AdminDashboard() {
                 setSidebarOpen(false)
               }}
               aria-pressed={darkMode}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary)] hover:text-[var(--solid-ink)] ${FOCUS_RING}`}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
             >
               {darkMode ? (
                 <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -1569,7 +1591,7 @@ export default function AdminDashboard() {
                 exportToCSV()
                 setSidebarOpen(false)
               }}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary)] hover:text-[var(--solid-ink)] ${FOCUS_RING}`}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
             >
               <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
               Export CSV
@@ -1581,7 +1603,7 @@ export default function AdminDashboard() {
                   closeSuggestion()
                   setSidebarOpen(false)
                 }}
-                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--primary)] hover:text-[var(--solid-ink)] ${FOCUS_RING}`}
+                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
               >
                 <X className="h-4 w-4 shrink-0" aria-hidden="true" />
                 Clear Selection
@@ -1613,7 +1635,7 @@ export default function AdminDashboard() {
         </div>
       </aside>
 
-      <div className={`min-w-0 ${sidebarCollapsed ? 'lg:pl-0' : 'lg:pl-[248px]'}`}>
+      <div className={`min-w-0 lg:flex lg:h-screen lg:flex-col lg:overflow-hidden ${sidebarCollapsed ? 'lg:pl-0' : 'lg:pl-[248px]'}`}>
         {sidebarCollapsed && (
           <div className="fixed left-3 top-3 z-30 hidden items-center gap-2 lg:flex">
             <button
@@ -1621,13 +1643,15 @@ export default function AdminDashboard() {
               onClick={() => setSidebarCollapsed(false)}
               aria-label="Show navigation"
               aria-expanded={false}
-              className={`flex h-9 w-9 items-center justify-center rounded-xl neu-panel-sm text-[var(--text-primary)] transition hover:-translate-y-px ${FOCUS_RING}`}
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-light)] bg-[var(--surface)] text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] ${FOCUS_RING}`}
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
-            <NotificationBell />
           </div>
         )}
+        <div className="fixed right-3 top-3 z-30 hidden lg:block">
+          <NotificationBell />
+        </div>
         <div className="neu-nav flex h-16 items-center gap-3 px-3 sm:px-5 lg:hidden">
           <button
             type="button"
@@ -1645,73 +1669,79 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        <main id="main-content" className={`page page--dashboard mx-auto flex w-full min-w-0 flex-col px-3 py-4 sm:px-4 sm:py-5 ${sidebarCollapsed ? 'lg:pl-14' : ''}`}>
-          <div className="mb-3 min-w-0">
-            <h1 className="page-title">Request Workspace</h1>
-            <p className="page-subtitle">Review and respond to suggestions.</p>
-          </div>
+        <main id="main-content" className={`page page--dashboard mx-auto flex w-full min-w-0 flex-col px-3 py-4 sm:px-4 sm:py-5 lg:min-h-0 lg:flex-1 ${sidebarCollapsed ? 'lg:pl-14' : ''}`}>
+          <div className="ql-workspace lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+            <header className="ql-header shrink-0">
+              <p className="ql-kicker">Management workspace</p>
+              <h1 className="ql-title">Request Workspace</h1>
+              <p className="ql-support">Review and respond to suggestions with the full context in one place.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <span className="ql-chip">{suggestions.length} in queue</span>
+                <span className="ql-chip">{stats.pending} pending review</span>
+              </div>
+            </header>
 
-          <div className="mb-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
-            <button
-              type="button"
-              onClick={() => applyQuickFilter({})}
-              aria-pressed={activeStat.total}
-              className={statCardClass('workspace-stat--total', activeStat.total)}
-            >
-              <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--info-soft)] text-[var(--info-ink)]">
-                <MessageSquare className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Total</span>
-                <span className="block text-lg font-bold text-[var(--text-primary)]">{stats.total}</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => applyQuickFilter({ status: 'pending' })}
-              aria-pressed={activeStat.pending}
-              className={statCardClass('workspace-stat--pending', activeStat.pending)}
-            >
-              <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--warning-soft)] text-[var(--warning-ink)]">
-                <Clock className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Pending</span>
-                <span className="block text-lg font-bold text-[var(--text-primary)]">{stats.pending}</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => applyQuickFilter({ status: 'active' })}
-              aria-pressed={activeStat.progress}
-              className={statCardClass('workspace-stat--progress', activeStat.progress)}
-            >
-              <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--success-soft)] text-[var(--success-ink)]">
-                <Activity className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Accepted / In Progress</span>
-                <span className="block text-lg font-bold text-[var(--text-primary)]">{stats.accepted}</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => applyQuickFilter({ priority: 'true' })}
-              aria-pressed={activeStat.priority}
-              className={statCardClass('workspace-stat--priority', activeStat.priority)}
-            >
-              <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--violet-soft)] text-[var(--violet-ink)]">
-                <Star className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Priority</span>
-                <span className="block text-lg font-bold text-[var(--text-primary)]">{stats.priority}</span>
-              </span>
-            </button>
-          </div>
+            <div className="ql-kpis mb-3 grid shrink-0 grid-cols-2 lg:grid-cols-4">
+              <button
+                type="button"
+                onClick={() => applyQuickFilter({})}
+                aria-pressed={activeStat.total}
+                className={statCardClass('total', activeStat.total)}
+              >
+                <span className="ql-icon">
+                  <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="ql-kpi__label">Total</span>
+                  <span className="ql-kpi__value">{stats.total}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => applyQuickFilter({ status: 'pending' })}
+                aria-pressed={activeStat.pending}
+                className={statCardClass('pending', activeStat.pending)}
+              >
+                <span className="ql-icon">
+                  <Clock className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="ql-kpi__label">Pending Review</span>
+                  <span className="ql-kpi__value">{stats.pending}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => applyQuickFilter({ status: 'active' })}
+                aria-pressed={activeStat.progress}
+                className={statCardClass('progress', activeStat.progress)}
+              >
+                <span className="ql-icon">
+                  <Activity className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="ql-kpi__label">Accepted / In Progress</span>
+                  <span className="ql-kpi__value">{stats.accepted}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => applyQuickFilter({ priority: 'true' })}
+                aria-pressed={activeStat.priority}
+                className={statCardClass('priority', activeStat.priority)}
+              >
+                <span className="ql-icon">
+                  <Star className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="ql-kpi__label">High Priority</span>
+                  <span className="ql-kpi__value">{stats.priority}</span>
+                </span>
+              </button>
+            </div>
 
           {showFilters && (
-            <div className="workspace-shell mb-3 min-w-0 overflow-hidden card--flush">
+            <div className="ql-panel mb-3 min-w-0 shrink-0 overflow-hidden">
               <div className="p-3 sm:p-4">
                 <div className="flex items-center gap-2.5">
                   <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--accent-ink)]">
@@ -1727,17 +1757,17 @@ export default function AdminDashboard() {
             </div>
           )}
 
-          <div className="staff-workspace-shell workspace-shell flex h-[560px] min-w-0 flex-col overflow-hidden">
+          <div className="flex min-w-0 flex-col lg:min-h-0 lg:flex-1">
             <div className="workspace-header flex shrink-0 items-center justify-between gap-3 px-3 py-2.5 sm:px-4">
               <div className="min-w-0">
-                <p className="section-title">{selectedSuggestion ? selectedSuggestion.title : 'Conversation'}</p>
+                <p className="section-title">Request Workspace</p>
                 <p className="truncate text-[11px] text-[var(--text-secondary)]">
-                  {selectedSuggestion ? `Ref: ${selectedSuggestion.reference_number}` : 'Select a suggestion from the list'}
+                  {selectedSuggestion ? 'Review the selected request and respond in the thread.' : 'Select a suggestion from the queue to open its thread.'}
                 </p>
               </div>
             </div>
 
-            <div className="mx-3 mt-3 flex gap-1 neu-inset p-1 sm:mx-4 lg:hidden">
+            <div className="ql-segments flex lg:hidden">
               {([
                 { key: 'details', label: 'Details' },
                 { key: 'respond', label: 'Respond' }
@@ -1747,10 +1777,10 @@ export default function AdminDashboard() {
                   type="button"
                   onClick={() => setActiveTab(tab.key)}
                   aria-pressed={activeTab === tab.key}
-                  className={`min-w-fit flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-medium transition sm:px-3 sm:text-sm ${FOCUS_RING} ${
+                  className={`min-w-fit whitespace-nowrap border-b-2 px-1 py-2.5 text-xs font-medium transition-colors duration-150 sm:text-sm ${FOCUS_RING} ${
                     activeTab === tab.key
-                      ? `neu-panel-sm text-[var(--accent-ink)]`
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      ? 'border-[var(--primary)] text-[var(--primary)]'
+                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {tab.label}
@@ -1758,7 +1788,7 @@ export default function AdminDashboard() {
               ))}
             </div>
 
-            <div className="workspace-panels-area hidden min-h-0 min-w-0 flex-1 gap-1 overflow-x-hidden p-1 sm:gap-1.5 sm:p-1.5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,0.78fr)]">
+            <div className="workspace-panels-area mt-3 hidden min-w-0 lg:grid lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,0.78fr)]">
               {renderWorkspaceList('min-h-0')}
               {selectedSuggestion
                 ? renderConversation(selectedSuggestion, 'wide', false)
@@ -1768,10 +1798,10 @@ export default function AdminDashboard() {
                 : renderWorkspacePlaceholder('Filters are ready', 'Refine the queue from the header above.', <Filter className="h-5 w-5" aria-hidden="true" />, true)}
             </div>
 
-            <div className="workspace-panels-area flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden p-1 sm:p-1.5 lg:hidden">
+            <div className="workspace-panels-area mt-3 flex min-w-0 flex-col lg:hidden">
               {activeTab === 'details' ? (
-                <div className="chat-scroll min-h-0 flex-1 space-y-1 overflow-y-auto sm:space-y-1.5">
-                  {renderWorkspaceList('max-h-[360px]')}
+                <div className="space-y-1 sm:space-y-1.5">
+                  {renderWorkspaceList()}
                   {selectedSuggestion
                     ? renderManagement(selectedSuggestion, 'details')
                     : renderWorkspacePlaceholder('Filters are ready', 'Refine the queue from the header above.', <Filter className="h-5 w-5" aria-hidden="true" />, true)}
@@ -1782,6 +1812,7 @@ export default function AdminDashboard() {
                 renderWorkspacePlaceholder('No conversation selected', 'Choose a suggestion from the list to view the chat.', <MessageSquare className="h-5 w-5" aria-hidden="true" />)
               )}
             </div>
+          </div>
           </div>
 
           {showCategories && (
@@ -1830,7 +1861,7 @@ export default function AdminDashboard() {
                     </div>
                   )}
 
-                  <form onSubmit={createCategory} className="neu-panel-sm space-y-3 p-3 sm:p-4">
+                  <form onSubmit={createCategory} className="space-y-3 border-b border-[var(--border-light)] pb-4">
                     <div className="flex items-center gap-2.5">
                       <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--accent-ink)]">
                         <Tag className="h-4 w-4" aria-hidden="true" />
@@ -1857,7 +1888,7 @@ export default function AdminDashboard() {
                     </button>
                   </form>
 
-                  <div className="neu-panel-sm p-3 sm:p-4">
+                  <div className="border-t border-[var(--border-light)] pt-4">
                     <h3 className="section-title">Available categories</h3>
                       <ul className="mt-2 divide-y divide-[var(--border-subtle)]">
                         {categoryOptions.map((category) => (
@@ -1981,7 +2012,7 @@ export default function AdminDashboard() {
                     </div>
                   )}
 
-                  <form onSubmit={createAdmin} className="neu-panel-sm space-y-3 p-3 sm:p-4">
+                  <form onSubmit={createAdmin} className="space-y-3 border-b border-[var(--border-light)] pb-4">
                     <div className="flex items-center gap-2.5">
                       <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--accent-ink)]">
                         <UserPlus className="h-4 w-4" aria-hidden="true" />
@@ -2108,7 +2139,7 @@ export default function AdminDashboard() {
                       </span>
                       <h3 className="section-title">Existing Admins</h3>
                     </div>
-                    <div className="neu-panel min-w-0 overflow-hidden rounded-xl divide-y divide-[var(--border-strong)]">
+                    <div className="neu-panel min-w-0 overflow-hidden rounded-lg divide-y divide-[var(--border-light)]">
                       {admins.length === 0 ? (
                         <p className="p-3 text-sm text-[var(--text-secondary)]">No admins found.</p>
                       ) : (

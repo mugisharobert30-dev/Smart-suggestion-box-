@@ -15,10 +15,10 @@ const focusRing =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]'
 
 const navItemClass = ({ isActive }: { isActive: boolean }) =>
-  `flex min-w-0 items-center gap-1.5 rounded-xl px-3 py-2 text-[13px] transition ${focusRing} ${
+  `flex min-w-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-[13px] transition-colors duration-150 ${focusRing} ${
     isActive
-      ? 'neu-inset-sm bg-[var(--primary-soft)] font-semibold text-[color:var(--accent-ink)]'
-      : 'font-medium text-[color:var(--text-secondary)] hover:bg-[var(--accent-veil)] hover:text-[color:var(--accent-ink)]'
+      ? 'border-[var(--border-strong)] bg-[var(--surface)] font-semibold text-[color:var(--accent-ink)]'
+      : 'border-transparent font-medium text-[color:var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[color:var(--text-primary)]'
   }`
 
 export default function Navbar() {
@@ -71,7 +71,7 @@ export default function Navbar() {
 
       <div
         id="public-navigation-menu"
-        className={menuOpen ? 'neu-panel-sm rounded-t-none border-t-0 md:hidden' : 'hidden'}
+        className={menuOpen ? 'border-b border-[var(--border-light)] bg-[var(--surface)] md:hidden' : 'hidden'}
       >
         <div className="mx-auto flex w-full max-w-[840px] flex-col gap-1 px-3 py-3 sm:px-5">
           {navLinks.map(({ to, label, icon: Icon, end }) => (

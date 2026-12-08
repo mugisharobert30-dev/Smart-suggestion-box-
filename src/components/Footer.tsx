@@ -7,10 +7,7 @@ export default function Footer() {
       <div className="neu-divider" aria-hidden="true" />
       <div className="flex flex-col items-center justify-between gap-2 pt-4 text-[11px] text-[color:var(--text-secondary)] sm:flex-row">
         <span className="inline-flex items-center gap-2 font-medium">
-          <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-            <span className="absolute inset-0 rounded-full bg-[var(--accent)] opacity-30 blur-[2px]" />
-            <span className="relative h-2 w-2 rounded-full bg-[var(--accent)]" />
-          </span>
+          <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]" aria-hidden="true" />
           Smart Suggestion Box
         </span>
         <Link

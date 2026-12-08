@@ -157,17 +157,17 @@ begin
   return query
   select
     s.id,
-    s.reference_number,
-    s.title,
-    s.description,
-    s.category,
+    s.reference_number::text,
+    s.title::text,
+    s.description::text,
+    s.category::text,
     s.anonymous,
-    s.status,
+    s.status::text,
     s.priority,
     coalesce(s.needs_staff_reply, false),
     coalesce(s.pending_staff_messages, 0),
     s.closed_at,
-    s.resolution_summary,
+    s.resolution_summary::text,
     s.created_at,
     s.updated_at
   from public.suggestions s
@@ -197,9 +197,9 @@ as $$
 declare
   v_suggestion_id uuid;
 begin
-  select id into v_suggestion_id
-  from public.suggestions
-  where upper(reference_number) = upper(btrim(coalesce(p_reference_number, '')));
+  select s.id into v_suggestion_id
+  from public.suggestions s
+  where upper(s.reference_number) = upper(btrim(coalesce(p_reference_number, '')));
 
   if v_suggestion_id is null then
     raise exception 'Suggestion not found';
@@ -209,9 +209,9 @@ begin
   select
     r.id,
     r.suggestion_id,
-    coalesce(r.author_role, case when r.admin_id is null then 'staff' else 'management' end),
-    r.response_text,
-    r.decision,
+    coalesce(r.author_role, case when r.admin_id is null then 'staff' else 'management' end)::text,
+    r.response_text::text,
+    r.decision::text,
     r.needs_staff_reply,
     r.requires_reason,
     r.created_at
@@ -282,9 +282,9 @@ begin
     'management',
     v_suggestion.id,
     'staff_reply',
-    'Staff sent ' || v_pending || ' pending message' ||
-      case when v_pending = 1 then '' else 's' end ||
-      ' on ' || v_suggestion.reference_number || '.',
+    'Staff sent ' || v_pending || ' new repl' ||
+      case when v_pending = 1 then 'y' else 'ies' end ||
+      ' on "' || v_suggestion.title || '".',
     v_suggestion.reference_number
   );
 
@@ -377,17 +377,15 @@ begin
 
   if coalesce(p_needs_clarification, false) then
     v_notification_type := 'clarification_requested';
-    v_message := 'Management requested clarification on ' || v_suggestion.reference_number ||
-      ' (' || v_pending || ' pending).';
+    v_message := 'Management requested clarification on "' || v_suggestion.title || '".';
   elsif v_is_closure then
     v_notification_type := 'final_decision';
-    v_message := 'Management closed ' || v_suggestion.reference_number || ' as ' || p_status ||
-      ' (' || v_pending || ' pending).';
+    v_message := 'Management closed "' || v_suggestion.title || '" as ' || p_status || '.';
   else
     v_notification_type := 'management_reply';
-    v_message := 'Management sent ' || v_pending || ' pending message' ||
-      case when v_pending = 1 then '' else 's' end ||
-      ' on ' || v_suggestion.reference_number || '.';
+    v_message := 'Management sent ' || v_pending || ' new repl' ||
+      case when v_pending = 1 then 'y' else 'ies' end ||
+      ' on "' || v_suggestion.title || '".';
   end if;
 
   perform public.notify(
@@ -461,7 +459,7 @@ begin
     'staff',
     v_suggestion.id,
     'status_changed',
-    'Status changed to ' || p_status || ' for ' || v_suggestion.reference_number || '.',
+    'Status changed to ' || p_status || ' for "' || v_suggestion.title || '".',
     v_suggestion.reference_number
   );
 end;
@@ -470,6 +468,73 @@ $$;
 alter function public.management_set_status(uuid, text) owner to postgres;
 revoke all on function public.management_set_status(uuid, text) from public;
 grant execute on function public.management_set_status(uuid, text) to authenticated;
+
+drop function if exists public.management_update_suggestion(uuid, boolean, uuid, boolean);
+
+create function public.management_update_suggestion(
+  p_suggestion_id uuid,
+  p_priority boolean default null,
+  p_assigned_to uuid default null,
+  p_clear_assignment boolean default false
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_role text;
+  v_has_assignment boolean := coalesce(p_clear_assignment, false) or p_assigned_to is not null;
+begin
+  select lower(coalesce(role, '')) into v_role
+  from public.profiles
+  where user_id = auth.uid();
+
+  if v_role is null or v_role not in ('admin', 'superadmin') then
+    raise exception 'Not authorized';
+  end if;
+
+  if v_has_assignment and v_role <> 'superadmin' then
+    raise exception 'Only a superadmin can assign tasks';
+  end if;
+
+  if p_assigned_to is not null and not exists (
+    select 1 from public.profiles
+    where user_id = p_assigned_to and lower(role) in ('admin', 'superadmin')
+  ) then
+    raise exception 'Assignee must be an admin';
+  end if;
+
+  update public.suggestions
+  set
+    priority = coalesce(p_priority, priority),
+    assigned_to = case
+      when not v_has_assignment then assigned_to
+      when coalesce(p_clear_assignment, false) then null
+      else p_assigned_to
+    end,
+    assigned_at = case
+      when not v_has_assignment then assigned_at
+      when coalesce(p_clear_assignment, false) then null
+      else now()
+    end,
+    assigned_by = case
+      when not v_has_assignment then assigned_by
+      when coalesce(p_clear_assignment, false) then null
+      else auth.uid()
+    end,
+    updated_at = now()
+  where id = p_suggestion_id;
+
+  if not found then
+    raise exception 'Suggestion not found';
+  end if;
+end;
+$$;
+
+alter function public.management_update_suggestion(uuid, boolean, uuid, boolean) owner to postgres;
+revoke all on function public.management_update_suggestion(uuid, boolean, uuid, boolean) from public;
+grant execute on function public.management_update_suggestion(uuid, boolean, uuid, boolean) to authenticated;
 
 create or replace function public.get_staff_notifications(
   p_reference_number text
@@ -489,16 +554,16 @@ as $$
 declare
   v_suggestion_id uuid;
 begin
-  select id into v_suggestion_id
-  from public.suggestions
-  where upper(reference_number) = upper(btrim(coalesce(p_reference_number, '')));
+  select s.id into v_suggestion_id
+  from public.suggestions s
+  where upper(s.reference_number) = upper(btrim(coalesce(p_reference_number, '')));
 
   if v_suggestion_id is null then
     return;
   end if;
 
   return query
-  select n.id, n.notification_type, n.message, n.reference_number, n.read, n.created_at
+  select n.id, n.notification_type::text, n.message::text, n.reference_number::text, n.read, n.created_at
   from public.notifications n
   where n.recipient_role = 'staff' and n.suggestion_id = v_suggestion_id
   order by n.created_at desc
@@ -673,5 +738,11 @@ grant select on public.responses to authenticated;
 alter table public.suggestions replica identity full;
 alter table public.responses replica identity full;
 alter table public.notifications replica identity full;
+
+update public.notifications n
+set message = replace(n.message, s.reference_number, s.title)
+from public.suggestions s
+where n.suggestion_id = s.id
+  and n.message like '%' || s.reference_number || '%';
 
 notify pgrst, 'reload schema';

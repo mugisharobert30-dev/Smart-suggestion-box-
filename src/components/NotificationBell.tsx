@@ -103,7 +103,7 @@ export default function NotificationBell() {
         aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
         aria-expanded={open}
         aria-controls={menuId}
-        className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-[var(--primary)] hover:text-[var(--solid-ink)] ${focusRing}`}
+        className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${focusRing}`}
       >
         <Bell className="h-4 w-4" aria-hidden="true" />
         {unreadCount > 0 && (
@@ -133,7 +133,7 @@ export default function NotificationBell() {
                     onClick={markAllRead}
                     title="Mark all as read"
                     aria-label="Mark all as read"
-                    className={`rounded-lg p-1.5 text-[var(--text-secondary)] transition hover:bg-[var(--primary)] hover:text-[var(--solid-ink)] ${focusRing}`}
+                    className={`rounded-lg p-1.5 text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${focusRing}`}
                   >
                     <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -144,7 +144,7 @@ export default function NotificationBell() {
                     onClick={clearNotifications}
                     title="Clear notifications"
                     aria-label="Clear notifications"
-                    className={`rounded-lg p-1.5 text-[var(--text-secondary)] transition hover:bg-[var(--primary)] hover:text-[var(--solid-ink)] ${focusRing}`}
+                    className={`rounded-lg p-1.5 text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${focusRing}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>

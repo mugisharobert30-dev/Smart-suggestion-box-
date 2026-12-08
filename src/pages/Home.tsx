@@ -55,40 +55,30 @@ export default function Home() {
   return (
     <div className="w-full">
       <div className="mx-auto w-full max-w-[840px] px-3 pb-10 pt-9 sm:px-5 sm:pb-14 sm:pt-12">
-        <header className="relative isolate mb-7 overflow-hidden text-center sm:mb-9">
-          <span
-            className="pointer-events-none absolute -left-12 top-0 h-36 w-36 rounded-full bg-[rgba(15,78,81,0.12)] blur-3xl"
-            aria-hidden="true"
-          />
-          <span
-            className="pointer-events-none absolute -right-12 bottom-0 h-36 w-36 rounded-full bg-[var(--accent-veil)] blur-3xl"
-            aria-hidden="true"
-          />
-
-          <span className="portal-pill relative">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
-            Employee Feedback Portal
-          </span>
-
-          <div className="relative mt-5 flex justify-center">
-            <span className="neu-icon flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)] sm:h-14 sm:w-14">
+        <header className="mb-7 border-b border-[var(--border-light)] pb-6 sm:mb-9">
+          <p className="ql-kicker">Employee Feedback Portal</p>
+          <div className="mt-2 flex items-start gap-3">
+            <span className="neu-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)] sm:h-12 sm:w-12">
               <Inbox
-                className="h-6 w-6 sm:h-7 sm:w-7"
+                className="h-5 w-5 sm:h-[22px] sm:w-[22px]"
                 strokeWidth={1.8}
                 aria-hidden="true"
               />
             </span>
-          </div>
-
-          <h1 className="page-title relative mt-4 text-[26px] font-bold tracking-tight sm:text-[32px]">
-            Welcome to <span className="text-[color:var(--accent-ink)]">Smart Suggestion Box</span>
-          </h1>
-          <p className="page-subtitle relative mx-auto mt-2 max-w-xl">
-            Share your ideas, feedback, and suggestions to help improve our workplace,
-            services, and operations. Your voice matters.
-          </p>
-          <div className="neu-progress relative mx-auto mt-6 max-w-sm" aria-hidden="true">
-            <div className="neu-progress__fill w-full opacity-80" />
+            <div className="min-w-0">
+              <h1 className="ql-title">
+                Welcome to <span className="text-[color:var(--accent-ink)]">Smart Suggestion Box</span>
+              </h1>
+              <p className="ql-support mt-1.5">
+                Share your ideas, feedback, and suggestions to help improve our workplace,
+                services, and operations. Your voice matters.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
+                <span className="ql-chip">Under a minute to submit</span>
+                <span className="ql-chip">Anonymous option</span>
+                <span className="ql-chip">Track by reference number</span>
+              </div>
+            </div>
           </div>
         </header>
 
@@ -123,7 +113,7 @@ export default function Home() {
         </section>
 
         <section className="card mt-5 sm:mt-6">
-          <div className="mb-4 flex items-center gap-2.5">
+          <div className="mb-4 flex items-center gap-2.5 border-b border-[var(--border-light)] pb-3">
             <span className="neu-icon flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
               <ListOrdered className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
             </span>
@@ -132,7 +122,7 @@ export default function Home() {
 
           <ol className="grid gap-3 sm:grid-cols-2">
             {steps.map((step, index) => (
-              <li key={step} className="neu-inset-sm flex min-w-0 items-start gap-3 p-3">
+              <li key={step} className="flex min-w-0 items-start gap-3 rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-3">
                 <span
                   className="neu-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-[color:var(--accent-ink)]"
                   aria-hidden="true"
