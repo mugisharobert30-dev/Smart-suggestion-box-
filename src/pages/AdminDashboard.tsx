@@ -767,16 +767,6 @@ export default function AdminDashboard() {
     if (!user || authError) return
     let active = true
 
-    const refreshWorkspace = () => {
-      if (!active) return
-      void fetchSuggestions()
-      void fetchStats()
-      if (selectedSuggestion?.id) {
-        void fetchResponses(selectedSuggestion.id)
-        void refreshSelectedSuggestion(selectedSuggestion.id)
-      }
-    }
-
     const loadManagementNotifications = async () => {
       const { data, error: notificationError } = await supabase
         .from('notifications')
@@ -799,52 +789,11 @@ export default function AdminDashboard() {
       await supabase.rpc('mark_management_notifications_read')
     }
 
-    const channel = supabase
-      .channel('management-workspace-live')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'responses' },
-        refreshWorkspace
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'suggestions' },
-        refreshWorkspace
-      )
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_role=eq.management' },
-        (payload) => {
-          const notification = payload.new as {
-            id?: string
-            message?: string
-            reference_number?: string
-          }
-          if (notification.id) seenManagementNotificationsRef.current.add(notification.id)
-          if (notification.message) {
-            showToast(
-              notification.message,
-              'info',
-              notification.reference_number
-                ? `/admin/dashboard?ref=${encodeURIComponent(notification.reference_number)}`
-                : undefined
-            )
-          }
-        }
-      )
-      .subscribe()
-
     void loadManagementNotifications()
-    const interval = window.setInterval(() => {
-      refreshWorkspace()
-      void loadManagementNotifications()
-    }, 12000)
     return () => {
       active = false
-      window.clearInterval(interval)
-      void supabase.removeChannel(channel)
     }
-  }, [user, authError, selectedSuggestion?.id, filters, showToast])
+  }, [user, authError, showToast])
 
   const exportToCSV = () => {
     const headers = ['Reference', 'Title', 'Category', 'Status', 'Assigned To', 'Priority', 'Anonymous', 'Created']

@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import {
   Search, MessageSquare, MessageSquarePlus, AlertCircle, ShieldCheck,
   UserRound, BriefcaseBusiness, Send, Home, Menu, X, Moon, Sun,
-  Check, Clock, Inbox, Lock
+  Check, Inbox, Lock
 } from 'lucide-react'
 import NotificationBell from '../components/NotificationBell'
 import { formatDate } from '../utils/helpers'
@@ -17,13 +17,6 @@ import { SuggestionForm } from './SubmitSuggestion'
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]'
 
-const STATUS_MEANINGS: Record<SuggestionStatus, string> = {
-  submitted: 'Received. Waiting for management review.',
-  under_review: 'Management is reviewing your suggestion.',
-  accepted: 'Approved. Implementation is planned.',
-  in_progress: 'Management is working on this.',
-  rejected: 'Not approved at this time. Check the reply for the reason.'
-}
 
 type StepState = 'done' | 'current' | 'upcoming' | 'rejected'
 
@@ -54,20 +47,12 @@ function getProgressSteps(status: SuggestionStatus, closedAt: string | null): Pr
   ]
 }
 
-function formatWorkspaceTime(value: string) {
-  const date = new Date(value)
-  const today = new Date()
-  if (date.toDateString() === today.toDateString()) {
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  }
-  return date.toLocaleDateString([], { month: 'short', day: 'numeric' })
-}
 
 export default function StaffWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { categoryLabels } = useCategories()
   const [mainTab, setMainTab] = useState<'track' | 'submit'>(() => searchParams.get('tab') === 'submit' ? 'submit' : 'track')
-  const [activeTab, setActiveTab] = useState<'conversation' | 'details'>('conversation')
+  const [replyOpen, setReplyOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true)
   const [darkMode, setDarkMode] = useState(() => {
@@ -95,8 +80,7 @@ export default function StaffWorkspace() {
     conversationRef,
     lookup,
     sendReply,
-    markConversationRead,
-    clear
+    markConversationRead
   } = useSuggestionTracker()
 
   useEffect(() => {
@@ -115,7 +99,7 @@ export default function StaffWorkspace() {
   const applyFound = useCallback((found: TrackedSuggestion) => {
     lastAppliedReference.current = found.reference_number
     setSearchParams({ ref: found.reference_number })
-    setActiveTab('conversation')
+    setReplyOpen(false)
   }, [setSearchParams])
 
   useEffect(() => {
@@ -137,9 +121,15 @@ export default function StaffWorkspace() {
       initialReference &&
       suggestion?.reference_number === initialReference
     ) {
-      setActiveTab('conversation')
+      setReplyOpen(true)
     }
   }, [initialChatOpen, initialReference, suggestion?.reference_number])
+
+  useEffect(() => {
+    if (!replyOpen) return
+    const el = conversationRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [replyOpen, conversationRef])
 
   const handleSearch = async (event: FormEvent) => {
     event.preventDefault()
@@ -156,12 +146,6 @@ export default function StaffWorkspace() {
     await sendReply()
   }
 
-  const handleClear = () => {
-    clear()
-    setSearchParams({})
-    setActiveTab('conversation')
-  }
-
   const switchMainTab = (tab: 'track' | 'submit') => {
     setMainTab(tab)
     const next = new URLSearchParams(searchParams)
@@ -172,49 +156,42 @@ export default function StaffWorkspace() {
 
   const handleSubmitted = (referenceNumber: string) => {
     setMainTab('track')
-    setActiveTab('conversation')
+    setReplyOpen(false)
     setReferenceNumber(referenceNumber)
     setSearchParams({ ref: referenceNumber })
   }
 
   const renderSearch = () => (
-    <div className="neu-panel sw-search-card shrink-0">
-      <form onSubmit={handleSearch} className="flex w-full flex-wrap items-center gap-2">
-        <div className="sw-search-field">
-          <Search className="h-4 w-4" aria-hidden="true" />
-          <label htmlFor="staff-workspace-reference" className="sr-only">Reference number</label>
-          <input
-            id="staff-workspace-reference"
-            type="text"
-            value={referenceNumber}
-            onChange={(event) => setReferenceNumber(event.target.value)}
-            placeholder="Enter your reference number"
-            className="sw-search-input"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={loading}
-          aria-busy={loading}
-          className={`btn btn-primary px-5 py-2.5 text-sm ${FOCUS_RING}`}
-        >
-          {loading ? (
-            <span className="spinner" aria-hidden="true" />
-          ) : (
+    <div className="flex justify-center">
+      <div className="neu-panel sw-search-card shrink-0">
+        <form onSubmit={handleSearch} className="flex items-center justify-center gap-2">
+          <div className="sw-search-field">
             <Search className="h-4 w-4" aria-hidden="true" />
-          )}
-          Open
-        </button>
-        {(suggestion || referenceNumber) && (
+            <label htmlFor="staff-workspace-reference" className="sr-only">Reference number</label>
+            <input
+              id="staff-workspace-reference"
+              type="text"
+              value={referenceNumber}
+              onChange={(event) => setReferenceNumber(event.target.value)}
+              placeholder="Reference number"
+              className="sw-search-input"
+            />
+          </div>
           <button
-            type="button"
-            onClick={handleClear}
-            className={`btn btn-ghost px-3 py-2.5 text-sm ${FOCUS_RING}`}
+            type="submit"
+            disabled={loading}
+            aria-busy={loading}
+            className={`btn btn-primary gap-1.5 px-4 py-2 text-xs ${FOCUS_RING}`}
           >
-            Clear
+            {loading ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            Open
           </button>
-        )}
-      </form>
+        </form>
+      </div>
     </div>
   )
 
@@ -268,100 +245,95 @@ export default function StaffWorkspace() {
     </div>
   )
 
-  const renderDetail = (className = '') => {
+  const renderDetail = (className = '', wide = false) => {
     const s = suggestion!
     const steps = getProgressSteps(s.status as SuggestionStatus, s.closed_at)
 
     return (
-      <section className={`neu-panel sw-detail ${className}`}>
+      <section className={`neu-panel sw-detail${wide ? ' sw-detail--wide' : ''} ${className}`}>
         <div className="sw-panel-head">
           <span className="sw-panel-icon">
             <MessageSquare className="h-4 w-4" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="sw-kicker">Active request</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="sw-kicker">Active request</p>
+            </div>
             <h2 className="mt-1 break-words text-[15px] font-bold leading-snug text-[var(--text-primary)] [overflow-wrap:anywhere]">
               {s.title}
             </h2>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="sw-chip sw-ref">#{s.reference_number}</span>
-              <span className={`sw-status sw-status--${s.status}`}>
-                {STATUS_LABELS[s.status as SuggestionStatus] || 'Unknown'}
-              </span>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="sw-ref text-[11px] text-[var(--text-muted)]">#{s.reference_number}</span>
+              <span className="sw-chip">{categoryLabels[s.category] || 'Other'}</span>
             </div>
           </div>
+          {!replyOpen && (
+            <button
+              type="button"
+              onClick={() => setReplyOpen(true)}
+              className={`btn btn-primary flex shrink-0 items-center gap-1.5 px-3 py-2 text-xs ${FOCUS_RING}`}
+            >
+              {s.closed_at ? (
+                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {s.closed_at ? 'View' : 'Reply'}
+            </button>
+          )}
         </div>
 
         <div className="sw-detail-body chat-scroll">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="sw-chip">{categoryLabels[s.category] || 'Other'}</span>
-            {s.priority && <span className="sw-chip">Priority</span>}
-            <span className="sw-chip">{s.anonymous ? 'Anonymous' : 'Named'}</span>
-          </div>
+          <div className="mx-auto w-full max-w-3xl">
+            <div className={`sw-section ${replyOpen ? 'text-left' : 'text-center'}`}>
+              <p className="sw-label">Progress</p>
+              <ol className="sw-steps mt-4">
+                {steps.map((step) => (
+                  <li key={step.label} className={`sw-step sw-step--${step.state}`}>
+                    <span className="sw-step__dot">
+                      {step.state === 'done' ? (
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                      ) : step.state === 'rejected' ? (
+                        <X className="h-3 w-3" aria-hidden="true" />
+                      ) : (
+                        <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="sw-step__label">{step.label}</p>
+                      <p className="sw-step__desc">{step.desc}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
 
-          <div className="sw-section">
-            <p className="sw-label">Progress</p>
-            <ol className="sw-steps mt-3">
-              {steps.map((step) => (
-                <li key={step.label} className={`sw-step sw-step--${step.state}`}>
-                  <span className="sw-step__dot">
-                    {step.state === 'done' ? (
-                      <Check className="h-3 w-3" aria-hidden="true" />
-                    ) : step.state === 'rejected' ? (
-                      <X className="h-3 w-3" aria-hidden="true" />
-                    ) : (
-                      <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-                    )}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="sw-step__label">{step.label}</p>
-                    <p className="sw-step__desc">{step.desc}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
 
-          <div className="sw-section">
-            <p className="sw-label">Status</p>
-            <p className="sw-value">
-              {STATUS_MEANINGS[s.status as SuggestionStatus] || 'Status is being reviewed.'}
-            </p>
-            <p className="mt-1.5 flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
-              <Clock className="h-3 w-3" aria-hidden="true" />
-              Updated {formatWorkspaceTime(s.updated_at || s.created_at)}
-            </p>
-            {s.needs_staff_reply && !s.closed_at && (
-              <p className="mt-2 rounded-lg bg-[var(--warning-soft)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--warning-ink)]">
-                Management needs your response.
-              </p>
+            {s.resolution_summary && (
+              <div className={`sw-section ${replyOpen ? 'text-left' : 'text-center'}`}>
+                <p className="sw-label">Final outcome</p>
+                <p className="sw-value">{s.resolution_summary}</p>
+              </div>
             )}
-          </div>
 
-          {s.resolution_summary && (
-            <div className="sw-section">
-              <p className="sw-label">Final outcome</p>
-              <p className="sw-value">{s.resolution_summary}</p>
+            <div className={`sw-section ${replyOpen ? 'text-left' : 'text-center'}`}>
+              <p className="sw-label">Description</p>
+              <p className="sw-value">{s.description}</p>
             </div>
-          )}
 
-          <div className="sw-section">
-            <p className="sw-label">Description</p>
-            <p className="sw-value">{s.description}</p>
-          </div>
-
-          <div className="sw-section grid grid-cols-2 gap-3">
-            <div>
-              <p className="sw-label">Submitted</p>
-              <p className="mt-1 text-[12px] font-semibold text-[var(--text-primary)]">
-                {formatDate(s.created_at)}
-              </p>
-            </div>
-            <div>
-              <p className="sw-label">Identity</p>
-              <p className="mt-1 text-[12px] font-semibold text-[var(--text-primary)]">
-                {s.anonymous ? 'Anonymous' : 'Named'}
-              </p>
+            <div className={`sw-section grid grid-cols-2 gap-3 ${replyOpen ? 'text-left' : 'text-center'}`}>
+              <div>
+                <p className="sw-label">Submitted</p>
+                <p className="mt-1 text-[12px] font-semibold text-[var(--text-primary)]">
+                  {formatDate(s.created_at)}
+                </p>
+              </div>
+              <div>
+                <p className="sw-label">Identity</p>
+                <p className="mt-1 text-[12px] font-semibold text-[var(--text-primary)]">
+                  {s.anonymous ? 'Anonymous' : 'Named'}
+                </p>
+              </div>
             </div>
           </div>
         </div>
@@ -387,34 +359,47 @@ export default function StaffWorkspace() {
           {s.needs_staff_reply && !s.closed_at && (
             <span className="sw-status sw-status--under_review shrink-0">Action needed</span>
           )}
+          <button
+            type="button"
+            onClick={() => setReplyOpen(false)}
+            className={`btn btn-ghost flex shrink-0 items-center gap-1 px-2 py-1.5 text-xs ${FOCUS_RING}`}
+            aria-label="Hide conversation"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">Hide</span>
+          </button>
         </div>
 
         <div ref={conversationRef} className="sw-thread-scroll chat-scroll">
-          <div className="sw-msg sw-msg--other">
-            <span className="sw-msg__avatar">
+          <div className={`relative pl-9 ${responses.length > 0 ? 'pb-2' : ''}`}>
+            <span className="absolute left-0 top-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--info-soft)] text-[var(--info-ink)]">
               <UserRound className="h-4 w-4" aria-hidden="true" />
             </span>
-            <div className="sw-msg__content">
-              <div className="sw-msg__meta">
-                <span>Your suggestion</span>
-                <span aria-hidden="true">·</span>
-                <span>{formatDate(s.created_at)}</span>
+            {responses.length > 0 && (
+              <span className="absolute bottom-0 left-[13px] top-8 w-px bg-[var(--border-strong)]" aria-hidden="true" />
+            )}
+            <div className="rounded-[6px] border border-l-4 border-l-[var(--border-strong)] border-[var(--border-light)] bg-[var(--surface)] p-2.5">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Your suggestion</p>
+                <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{formatDate(s.created_at)}</span>
               </div>
-              <div className="sw-bubble">{s.description}</div>
+              <p className="whitespace-pre-wrap break-words text-[12px] leading-snug text-[var(--text-primary)]">
+                {s.description}
+              </p>
             </div>
           </div>
 
           {responsesLoading ? (
-            <div className="flex items-center justify-center gap-2 py-3 text-xs text-[var(--text-secondary)]">
+            <p className="flex items-center justify-center gap-2 py-2 text-xs text-[var(--text-secondary)]">
               <span className="spinner" aria-hidden="true" />
               Loading conversation...
-            </div>
+            </p>
           ) : responses.length === 0 ? (
-            <div className="sw-system">
-              <span>No replies yet. Management will review your suggestion soon.</span>
-            </div>
+            <p className="mx-auto w-fit rounded-full border border-[var(--border-light)] bg-[var(--surface)] px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
+              No replies yet. Management will review your suggestion soon.
+            </p>
           ) : (
-            responses.map((response) => {
+            responses.map((response, index) => {
               const isStaff = response.author_role === 'staff'
               const isAccepted = response.decision === 'accepted'
               const isRejected = response.decision === 'rejected'
@@ -429,39 +414,49 @@ export default function StaffWorkspace() {
                     : isAccepted || isRejected
                       ? 'Management decision'
                       : 'Management reply'
-
-              if (isStatusUpdate) {
-                return (
-                  <div key={response.id} className="sw-system">
-                    <span>{response.response_text}</span>
-                  </div>
-                )
-              }
-
               const RoleIcon = isStaff ? UserRound : BriefcaseBusiness
+              const StatusIcon = isClarification || isStatusUpdate ? AlertCircle : RoleIcon
               const tone = isAccepted
-                ? ' sw-bubble--accepted'
+                ? 'border-[var(--status-accepted-border)] border-l-4 border-l-[var(--status-accepted-ink)] bg-[var(--status-accepted-bg)]'
                 : isRejected
-                  ? ' sw-bubble--rejected'
+                  ? 'border-[var(--status-rejected-border)] border-l-4 border-l-[var(--status-rejected-ink)] bg-[var(--status-rejected-bg)]'
                   : isClarification
-                    ? ' sw-bubble--warning'
-                    : ''
-
+                    ? 'border-[var(--warning)] border-l-4 border-l-[var(--warning)] bg-[var(--warning-soft)]'
+                    : isStatusUpdate
+                      ? 'border-[var(--border-strong)] border-l-4 border-l-[var(--warning)] bg-[var(--surface-muted)]'
+                      : isStaff
+                        ? 'border-[var(--border-light)] border-l-4 border-l-[var(--border-strong)] bg-[var(--surface)]'
+                        : 'border-[var(--violet)] border-l-4 border-l-[var(--violet)] bg-[var(--violet-soft)]'
               return (
-                <div
-                  key={response.id}
-                  className={`sw-msg ${isStaff ? 'sw-msg--own' : 'sw-msg--other'}`}
-                >
-                  <span className="sw-msg__avatar">
+                <div key={response.id} className={`relative pl-9 ${index < responses.length - 1 ? 'pb-2' : ''}`}>
+                  <span className={`absolute left-0 top-0.5 flex h-7 w-7 items-center justify-center rounded-full border bg-[var(--surface)] ${isStaff ? 'border-[var(--border-strong)] bg-[var(--info-soft)] text-[var(--info-ink)]' : 'border-[var(--violet)] bg-[var(--violet-soft)] text-[var(--violet-ink)]'}`}>
                     <RoleIcon className="h-4 w-4" aria-hidden="true" />
                   </span>
-                  <div className="sw-msg__content">
-                    <div className="sw-msg__meta">
-                      <span>{title}{isAccepted ? ' · Accepted' : isRejected ? ' · Rejected' : ''}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{formatDate(response.created_at)}</span>
+                  {index < responses.length - 1 && (
+                    <span className="absolute bottom-0 left-[13px] top-8 w-px bg-[var(--border-strong)]" aria-hidden="true" />
+                  )}
+                  <div className={`rounded-[6px] border p-2.5 ${tone}`}>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                        <StatusIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{title}</span>
+                      </p>
+                      <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{formatDate(response.created_at)}</span>
                     </div>
-                    <div className={`sw-bubble${tone}`}>{response.response_text}</div>
+                    {(isAccepted || isRejected) && (
+                      <span className={`neu-badge ${isAccepted ? 'neu-badge--success' : 'neu-badge--danger'}`}>
+                        {isAccepted ? 'Accepted' : 'Rejected'}
+                      </span>
+                    )}
+                    {isClarification && (
+                      <span className="neu-badge neu-badge--warning">Action needed from you</span>
+                    )}
+                    {(isAccepted || isRejected) && (
+                      <p className="mt-1 text-[10px] font-semibold text-[var(--text-secondary)]">Reason</p>
+                    )}
+                    <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-snug text-[var(--text-primary)]">
+                      {response.response_text}
+                    </p>
                   </div>
                 </div>
               )
@@ -536,38 +531,20 @@ export default function StaffWorkspace() {
       {loading ? (
         renderSkeleton()
       ) : suggestion ? (
-        <>
-          <div className="mt-4 flex gap-5 border-b border-[var(--border-light)] lg:hidden" role="tablist" aria-label="Request view">
-            {([
-              { key: 'details', label: 'Details' },
-              { key: 'conversation', label: 'Conversation' }
-            ] as const).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className={`-mb-px border-b-2 px-1 py-2.5 text-sm font-medium transition-colors duration-150 ${FOCUS_RING} ${
-                  activeTab === tab.key
-                    ? 'border-[var(--primary)] text-[var(--primary)]'
-                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
+        replyOpen ? (
           <div className="sw-grid lg:min-h-0 lg:flex-1">
-            <div className={`min-h-0 min-w-0 ${activeTab === 'conversation' ? 'hidden lg:block' : ''}`}>
+            <div className="hidden min-h-0 min-w-0 lg:block">
               {renderDetail()}
             </div>
-            <div className={`min-h-0 min-w-0 ${activeTab === 'details' ? 'hidden lg:block' : ''}`}>
+            <div className="min-h-0 min-w-0">
               {renderThread()}
             </div>
           </div>
-        </>
+        ) : (
+          <div className="mt-3 flex min-w-0 flex-col lg:min-h-0 lg:flex-1">
+            {renderDetail('', true)}
+          </div>
+        )
       ) : (
         renderEmpty()
       )}
@@ -731,24 +708,20 @@ export default function StaffWorkspace() {
           </div>
         </div>
 
-        <main id="main-content" className={`page mx-auto flex w-full min-w-0 max-w-[1120px] flex-col px-3 py-4 sm:px-5 sm:py-6 ${mainTab === 'track' ? 'lg:min-h-0 lg:flex-1' : ''}`}>
-          <header className="ql-header shrink-0">
-            <p className="ql-kicker">Staff workspace</p>
-            <h1 className="ql-title">Track &amp; submit suggestions</h1>
-            <p className="ql-support">
-              Check a reference number, follow each step of the process, and keep the
-              conversation with management in one place.
-            </p>
+        <main id="main-content" className={`page mx-auto flex w-full min-w-0 max-w-[1120px] flex-col px-3 py-3 sm:px-5 sm:py-4 ${mainTab === 'track' ? 'lg:min-h-0 lg:flex-1' : ''}`}>
+          <div className="flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div className="min-w-0">
+              <p className="ql-kicker">Staff workspace</p>
+              <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[1.65rem] sm:leading-tight">Track &amp; submit suggestions</h1>
+            </div>
             {suggestion && (
-              <div className="mt-2">
-                <span className={`sw-status sw-status--${suggestion.status}`}>
-                  {STATUS_LABELS[suggestion.status as SuggestionStatus] || 'Unknown'}
-                </span>
-              </div>
+              <span className={`sw-status sw-status--${suggestion.status} mt-1 shrink-0`}>
+                {STATUS_LABELS[suggestion.status as SuggestionStatus] || 'Unknown'}
+              </span>
             )}
-          </header>
+          </div>
 
-          <div className="mt-4 flex shrink-0 gap-5 border-b border-[var(--border-light)]" role="tablist" aria-label="Workspace section">
+          <div className="mt-2 flex shrink-0 gap-5 border-b border-[var(--border-light)]" role="tablist" aria-label="Workspace section">
             {([
               { key: 'track', label: 'Track', icon: Search },
               { key: 'submit', label: 'Submit', icon: MessageSquarePlus }
