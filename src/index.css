@@ -943,6 +943,17 @@
     .modal-panel { height: min(680px, calc(100vh - 32px)); }
   }
 
+  .detail-modal {
+    background-color: var(--page-bg);
+  }
+
+  .detail-modal .ql-card {
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: none;
+  }
+
   .stack {
     display: flex;
     flex-direction: column;
