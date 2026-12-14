@@ -1,142 +1,141 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, Inbox, ListOrdered, MessageSquarePlus, Search, ShieldCheck } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import {
+  ArrowRight,
+  Clock,
+  Inbox,
+  MessagesSquare,
+  MessageSquarePlus,
+  Search,
+  ShieldCheck,
+} from 'lucide-react'
 
-type NavCardProps = {
-  to: string
+type Step = {
+  icon: LucideIcon
   title: string
   description: string
-  icon: LucideIcon
-  iconClass: string
-  badge: string
-  badgeClass: string
 }
 
-const navCardClass =
-  'card card--interactive group flex min-w-0 items-center gap-3 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)] sm:gap-4 sm:p-5'
+const steps: Step[] = [
+  {
+    icon: MessageSquarePlus,
+    title: 'Submit',
+    description: 'Share an idea, concern or improvement in under a minute — anonymously or with your name.',
+  },
+  {
+    icon: Search,
+    title: 'Track',
+    description: 'Keep your reference number and follow the status of your suggestion as it moves forward.',
+  },
+  {
+    icon: MessagesSquare,
+    title: 'Communicate',
+    description: 'Read management replies and continue the conversation right from your workspace.',
+  },
+]
 
-function NavCard({ to, title, description, icon: Icon, iconClass, badge, badgeClass }: NavCardProps) {
-  return (
-    <Link to={to} className={navCardClass}>
-      <span
-        className={`neu-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl sm:h-12 sm:w-12 ${iconClass}`}
-      >
-        <Icon className="h-5 w-5 sm:h-[22px] sm:w-[22px]" strokeWidth={1.8} aria-hidden="true" />
-      </span>
-
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-[15px] font-semibold tracking-tight text-[color:var(--text-primary)] sm:text-base">
-            {title}
-          </span>
-          <span className={`shrink-0 ${badgeClass}`}>{badge}</span>
-        </span>
-        <span className="mt-1 block text-[13px] leading-relaxed text-[color:var(--text-secondary)]">
-          {description}
-        </span>
-      </span>
-
-      <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[color:var(--text-secondary)] transition group-hover:bg-[var(--primary-soft)] group-hover:text-[color:var(--accent-ink)]">
-        <ArrowRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-      </span>
-    </Link>
-  )
-}
-
-const steps = [
-  'Submit your suggestion in under a minute',
-  'Choose to remain anonymous or identified',
-  'Get a reference number to track progress',
-  'Management reviews and responds to suggestions',
-  'Track updates on the status of your ideas',
+const chips = [
+  { icon: Clock, label: 'Under a minute to submit' },
+  { icon: ShieldCheck, label: 'Anonymous option available' },
+  { icon: Inbox, label: 'Track with a reference number' },
 ]
 
 export default function Home() {
   return (
-    <div className="w-full">
-      <div className="mx-auto w-full max-w-[840px] px-3 pb-10 pt-9 sm:px-5 sm:pb-14 sm:pt-12">
-        <header className="mb-7 border-b border-[var(--border-light)] pb-6 sm:mb-9">
-          <p className="ql-kicker">Employee Feedback Portal</p>
-          <div className="mt-2 flex items-start gap-3">
-            <span className="neu-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)] sm:h-12 sm:w-12">
-              <Inbox
-                className="h-5 w-5 sm:h-[22px] sm:w-[22px]"
-                strokeWidth={1.8}
-                aria-hidden="true"
-              />
+    <main className="w-full">
+      <div className="mx-auto w-full max-w-[1080px] px-4 sm:px-6">
+        <section className="relative mt-8 overflow-hidden rounded-[28px] border border-[var(--border-light)] bg-[var(--surface)] px-6 py-12 shadow-[var(--shadow-card)] sm:px-12 sm:py-16">
+          <div
+            className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-[var(--primary-soft)] opacity-80 blur-3xl"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute -bottom-24 -left-16 h-56 w-56 rounded-full bg-[var(--gold-soft)] opacity-70 blur-3xl"
+            aria-hidden="true"
+          />
+
+          <div className="relative max-w-2xl">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[var(--border-light)] bg-[var(--surface-muted)] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+              <Inbox className="h-3.5 w-3.5" aria-hidden="true" />
+              Employee feedback
             </span>
-            <div className="min-w-0">
-              <h1 className="ql-title">
-                Welcome to <span className="text-[color:var(--accent-ink)]">Smart Suggestion Box</span>
-              </h1>
-              <p className="ql-support mt-1.5">
-                Share your ideas, feedback, and suggestions to help improve our workplace,
-                services, and operations. Your voice matters.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
-                <span className="ql-chip">Under a minute to submit</span>
-                <span className="ql-chip">Anonymous option</span>
-                <span className="ql-chip">Track by reference number</span>
+
+            <h1 className="mt-5 text-[2.4rem] font-bold leading-[1.05] tracking-tight text-[var(--text-primary)] sm:text-[3.25rem]">
+              Your voice matters.
+            </h1>
+            <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[var(--text-secondary)] sm:text-base">
+              Share your ideas and suggestions to help improve our workplace. Submit
+              anonymously or with your name, then follow the conversation with management.
+            </p>
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Link to="/submit" className="btn btn-primary gap-2 px-6 py-3 text-sm">
+                <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
+                Submit a Suggestion
+              </Link>
+              <Link to="/my-suggestions" className="btn btn-secondary gap-2 px-6 py-3 text-sm">
+                <Search className="h-4 w-4" aria-hidden="true" />
+                Track my suggestions
+              </Link>
+            </div>
+
+            <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[var(--text-muted)]">
+              {chips.map(({ icon: Icon, label }) => (
+                <li key={label} className="inline-flex items-center gap-1.5">
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  {label}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section aria-label="How it works" className="mt-6 grid gap-4 sm:grid-cols-3">
+          {steps.map(({ icon: Icon, title, description }, index) => (
+            <div
+              key={title}
+              className="card flex flex-col gap-3 p-5 transition-colors duration-150 hover:border-[var(--accent-border)]"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--accent-ink)]">
+                <Icon className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+                  <span className="text-[var(--text-muted)]">{String(index + 1).padStart(2, '0')}</span>
+                  {title}
+                </p>
+                <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                  {description}
+                </p>
               </div>
             </div>
-          </div>
-        </header>
-
-        <section aria-label="Quick actions" className="flex flex-col gap-3 sm:gap-3.5">
-          <NavCard
-            to="/staff/workspace?tab=submit"
-            title="Submit a Suggestion"
-            description="Share your ideas quickly and easily. Submit anonymously or with your identity."
-            icon={MessageSquarePlus}
-            iconClass="bg-[var(--primary-soft)] text-[color:var(--accent-ink)]"
-            badge="Open to all"
-            badgeClass="neu-badge neu-badge--accent"
-          />
-          <NavCard
-            to="/staff/workspace"
-            title="Track & Workspace"
-            description="Check status, view replies, and continue the conversation using your reference number."
-            icon={Search}
-            iconClass="bg-[var(--primary-soft)] text-[color:var(--accent-ink)]"
-            badge="Reference required"
-            badgeClass="neu-badge"
-          />
-          <NavCard
-            to="/admin/login"
-            title="Management Access"
-            description="For administrators to review, manage, and respond to employee suggestions."
-            icon={ShieldCheck}
-            iconClass="bg-[var(--surface-muted)] text-[color:var(--text-primary)]"
-            badge="Admin access"
-            badgeClass="neu-badge"
-          />
+          ))}
         </section>
 
-        <section className="card mt-5 sm:mt-6">
-          <div className="mb-4 flex items-center gap-2.5 border-b border-[var(--border-light)] pb-3">
-            <span className="neu-icon flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
-              <ListOrdered className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-            </span>
-            <h2 className="section-title">How it works</h2>
+        <section className="mt-6 overflow-hidden rounded-2xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-5 sm:p-6">
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--accent-ink)] shadow-[var(--shadow-soft)]">
+                <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-[var(--text-primary)]">Your privacy is respected.</p>
+                <p className="mt-1 max-w-md text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                  Choose to stay anonymous. Only you can see your suggestion and its
+                  conversation when you hold the reference number.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/submit"
+              className="btn btn-secondary shrink-0 gap-1.5 text-[13px]"
+            >
+              Get started
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
           </div>
-
-          <ol className="grid gap-3 sm:grid-cols-2">
-            {steps.map((step, index) => (
-              <li key={step} className="flex min-w-0 items-start gap-3 rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-3">
-                <span
-                  className="neu-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-[color:var(--accent-ink)]"
-                  aria-hidden="true"
-                >
-                  {index + 1}
-                </span>
-                <span className="pt-0.5 text-[13px] leading-relaxed text-[color:var(--text-primary)]">
-                  {step}
-                </span>
-              </li>
-            ))}
-          </ol>
         </section>
       </div>
-    </div>
+    </main>
   )
 }

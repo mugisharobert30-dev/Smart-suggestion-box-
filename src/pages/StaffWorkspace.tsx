@@ -1,22 +1,31 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  Search, MessageSquare, MessageSquarePlus, AlertCircle, ShieldCheck,
-  UserRound, BriefcaseBusiness, Send, Home, Menu, X, Moon, Sun,
-  Check, Inbox, Lock
+  AlertCircle,
+  ArrowLeft,
+  BriefcaseBusiness,
+  Check,
+  ChevronRight,
+  ListChecks,
+  Lock,
+  MessageSquare,
+  Search,
+  Send,
+  ShieldCheck,
+  UserRound,
+  X,
 } from 'lucide-react'
-import NotificationBell from '../components/NotificationBell'
+import Navbar from '../components/Navbar'
+import Footer from '../components/Footer'
 import { formatDate } from '../utils/helpers'
 import { STATUS_LABELS } from '../types'
 import type { SuggestionStatus } from '../types'
 import { useCategories } from '../hooks/useCategories'
 import { useSuggestionTracker } from '../hooks/useSuggestionTracker'
 import type { TrackedSuggestion } from '../hooks/useSuggestionTracker'
-import { SuggestionForm } from './SubmitSuggestion'
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]'
-
 
 type StepState = 'done' | 'current' | 'upcoming' | 'rejected'
 
@@ -47,23 +56,14 @@ function getProgressSteps(status: SuggestionStatus, closedAt: string | null): Pr
   ]
 }
 
+function StatusPill({ status }: { status: string }) {
+  const key = status as SuggestionStatus
+  return <span className={`sw-status sw-status--${key}`}>{STATUS_LABELS[key] || 'Submitted'}</span>
+}
 
 export default function StaffWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { categoryLabels } = useCategories()
-  const [mainTab, setMainTab] = useState<'track' | 'submit'>(() => searchParams.get('tab') === 'submit' ? 'submit' : 'track')
-  const [replyOpen, setReplyOpen] = useState(false)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(true)
-  const [darkMode, setDarkMode] = useState(() => {
-    try {
-      const stored = localStorage.getItem('theme')
-      if (stored === 'dark' || stored === 'light') {
-        return stored === 'dark'
-      }
-    } catch {}
-    return window.matchMedia('(prefers-color-scheme: dark)').matches
-  })
   const {
     referenceNumber,
     setReferenceNumber,
@@ -83,23 +83,12 @@ export default function StaffWorkspace() {
     markConversationRead
   } = useSuggestionTracker()
 
-  useEffect(() => {
-    const theme = darkMode ? 'dark' : 'light'
-    document.documentElement.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', darkMode ? '#202626' : '#ECE4D5')
-    try {
-      localStorage.setItem('theme', theme)
-    } catch {}
-  }, [darkMode])
-
   const initialReference = (searchParams.get('ref') || '').trim().toUpperCase()
-  const initialChatOpen = searchParams.get('chat') === '1'
   const lastAppliedReference = useRef('')
 
   const applyFound = useCallback((found: TrackedSuggestion) => {
     lastAppliedReference.current = found.reference_number
     setSearchParams({ ref: found.reference_number })
-    setReplyOpen(false)
   }, [setSearchParams])
 
   useEffect(() => {
@@ -116,20 +105,9 @@ export default function StaffWorkspace() {
   }, [suggestion?.reference_number, markConversationRead])
 
   useEffect(() => {
-    if (
-      initialChatOpen &&
-      initialReference &&
-      suggestion?.reference_number === initialReference
-    ) {
-      setReplyOpen(true)
-    }
-  }, [initialChatOpen, initialReference, suggestion?.reference_number])
-
-  useEffect(() => {
-    if (!replyOpen) return
     const el = conversationRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [replyOpen, conversationRef])
+  }, [responses, conversationRef, suggestion?.id, suggestion?.closed_at])
 
   const handleSearch = async (event: FormEvent) => {
     event.preventDefault()
@@ -146,607 +124,408 @@ export default function StaffWorkspace() {
     await sendReply()
   }
 
-  const switchMainTab = (tab: 'track' | 'submit') => {
-    setMainTab(tab)
-    const next = new URLSearchParams(searchParams)
-    if (tab === 'submit') next.set('tab', 'submit')
-    else next.delete('tab')
-    setSearchParams(next)
-  }
-
-  const handleSubmitted = (referenceNumber: string) => {
-    setMainTab('track')
-    setReplyOpen(false)
-    setReferenceNumber(referenceNumber)
-    setSearchParams({ ref: referenceNumber })
-  }
-
-  const renderSearch = () => (
-    <div className="flex justify-center">
-      <div className="neu-panel sw-search-card shrink-0">
-        <form onSubmit={handleSearch} className="flex items-center justify-center gap-2">
-          <div className="sw-search-field">
-            <Search className="h-4 w-4" aria-hidden="true" />
-            <label htmlFor="staff-workspace-reference" className="sr-only">Reference number</label>
-            <input
-              id="staff-workspace-reference"
-              type="text"
-              value={referenceNumber}
-              onChange={(event) => setReferenceNumber(event.target.value)}
-              placeholder="Reference number"
-              className="sw-search-input"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            aria-busy={loading}
-            className={`btn btn-primary gap-1.5 px-4 py-2 text-xs ${FOCUS_RING}`}
-          >
-            {loading ? (
-              <span className="spinner" aria-hidden="true" />
-            ) : (
-              <Search className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            Open
-          </button>
-        </form>
-      </div>
-    </div>
-  )
-
-  const renderSkeleton = () => (
-    <div className="sw-grid" aria-hidden="true">
-      <div className="neu-panel p-4">
-        <div className="sw-skeleton h-4 w-24" />
-        <div className="sw-skeleton mt-3 h-6 w-3/4" />
-        <div className="sw-skeleton mt-2 h-3 w-1/2" />
-        <div className="mt-5 space-y-3">
-          <div className="sw-skeleton h-3 w-full" />
-          <div className="sw-skeleton h-3 w-5/6" />
-          <div className="sw-skeleton h-3 w-2/3" />
-        </div>
-        <div className="mt-6 space-y-4">
-          <div className="sw-skeleton h-10 w-full" />
-          <div className="sw-skeleton h-10 w-full" />
-          <div className="sw-skeleton h-10 w-full" />
-        </div>
-      </div>
-      <div className="neu-panel p-4">
-        <div className="sw-skeleton h-4 w-32" />
-        <div className="mt-6 space-y-3">
-          <div className="sw-skeleton h-16 w-2/3" />
-          <div className="sw-skeleton ml-auto h-14 w-1/2" />
-          <div className="sw-skeleton h-16 w-3/5" />
-          <div className="sw-skeleton ml-auto h-12 w-1/3" />
-        </div>
-      </div>
-    </div>
-  )
-
-  const renderEmpty = () => (
-    <div className="neu-panel sw-empty">
-      <span className="sw-empty__icon">
-        <Inbox className="h-6 w-6" aria-hidden="true" />
-      </span>
-      <h2 className="text-base font-bold tracking-tight text-[var(--text-primary)]">
-        Open a suggestion to get started
-      </h2>
-      <p className="mx-auto mt-1.5 max-w-sm text-[13px] leading-relaxed text-[var(--text-secondary)]">
-        Enter the reference number you received after submitting. You can follow its
-        progress and continue the conversation with management here.
-      </p>
-      <div className="mx-auto mt-4 flex max-w-md flex-wrap justify-center gap-1.5">
-        <span className="sw-chip">Submitted</span>
-        <span className="sw-chip">Under review</span>
-        <span className="sw-chip">In progress</span>
-        <span className="sw-chip">Resolved</span>
-      </div>
-    </div>
-  )
-
-  const renderDetail = (className = '', wide = false) => {
-    const s = suggestion!
-    const steps = getProgressSteps(s.status as SuggestionStatus, s.closed_at)
-
-    return (
-      <section className={`neu-panel sw-detail${wide ? ' sw-detail--wide' : ''} ${className}`}>
-        <div className="sw-panel-head">
-          <span className="sw-panel-icon">
-            <MessageSquare className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="sw-kicker">Active request</p>
-            </div>
-            <h2 className="mt-1 break-words text-[15px] font-bold leading-snug text-[var(--text-primary)] [overflow-wrap:anywhere]">
-              {s.title}
-            </h2>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="sw-ref text-[11px] text-[var(--text-muted)]">#{s.reference_number}</span>
-              <span className="sw-chip">{categoryLabels[s.category] || 'Other'}</span>
-            </div>
-          </div>
-          {!replyOpen && (
-            <button
-              type="button"
-              onClick={() => setReplyOpen(true)}
-              className={`btn btn-primary flex shrink-0 items-center gap-1.5 px-3 py-2 text-xs ${FOCUS_RING}`}
-            >
-              {s.closed_at ? (
-                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Send className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {s.closed_at ? 'View' : 'Reply'}
-            </button>
-          )}
-        </div>
-
-        <div className="sw-detail-body chat-scroll">
-          <div className="mx-auto w-full max-w-3xl">
-            <div className={`sw-section ${replyOpen ? 'text-left' : 'text-center'}`}>
-              <p className="sw-label">Progress</p>
-              <ol className="sw-steps mt-4">
-                {steps.map((step) => (
-                  <li key={step.label} className={`sw-step sw-step--${step.state}`}>
-                    <span className="sw-step__dot">
-                      {step.state === 'done' ? (
-                        <Check className="h-3 w-3" aria-hidden="true" />
-                      ) : step.state === 'rejected' ? (
-                        <X className="h-3 w-3" aria-hidden="true" />
-                      ) : (
-                        <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-                      )}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="sw-step__label">{step.label}</p>
-                      <p className="sw-step__desc">{step.desc}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
-
-
-            {s.resolution_summary && (
-              <div className={`sw-section ${replyOpen ? 'text-left' : 'text-center'}`}>
-                <p className="sw-label">Final outcome</p>
-                <p className="sw-value">{s.resolution_summary}</p>
-              </div>
-            )}
-
-            <div className={`sw-section ${replyOpen ? 'text-left' : 'text-center'}`}>
-              <p className="sw-label">Description</p>
-              <p className="sw-value">{s.description}</p>
-            </div>
-
-            <div className={`sw-section grid grid-cols-2 gap-3 ${replyOpen ? 'text-left' : 'text-center'}`}>
-              <div>
-                <p className="sw-label">Submitted</p>
-                <p className="mt-1 text-[12px] font-semibold text-[var(--text-primary)]">
-                  {formatDate(s.created_at)}
-                </p>
-              </div>
-              <div>
-                <p className="sw-label">Identity</p>
-                <p className="mt-1 text-[12px] font-semibold text-[var(--text-primary)]">
-                  {s.anonymous ? 'Anonymous' : 'Named'}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-    )
-  }
-
-  const renderThread = (className = '') => {
-    const s = suggestion!
-    return (
-      <section className={`neu-panel sw-thread ${className}`}>
-        <div className="sw-panel-head">
-          <span className="sw-panel-icon">
-            <BriefcaseBusiness className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="sw-kicker">Conversation</p>
-            <h2 className="mt-1 text-[15px] font-bold leading-snug text-[var(--text-primary)]">Messages</h2>
-            <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-              {responses.length} {responses.length === 1 ? 'reply' : 'replies'} · updates automatically
-            </p>
-          </div>
-          {s.needs_staff_reply && !s.closed_at && (
-            <span className="sw-status sw-status--under_review shrink-0">Action needed</span>
-          )}
-          <button
-            type="button"
-            onClick={() => setReplyOpen(false)}
-            className={`btn btn-ghost flex shrink-0 items-center gap-1 px-2 py-1.5 text-xs ${FOCUS_RING}`}
-            aria-label="Hide conversation"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Hide</span>
-          </button>
-        </div>
-
-        <div ref={conversationRef} className="sw-thread-scroll chat-scroll">
-          <div className={`relative pl-9 ${responses.length > 0 ? 'pb-2' : ''}`}>
-            <span className="absolute left-0 top-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--info-soft)] text-[var(--info-ink)]">
-              <UserRound className="h-4 w-4" aria-hidden="true" />
-            </span>
-            {responses.length > 0 && (
-              <span className="absolute bottom-0 left-[13px] top-8 w-px bg-[var(--border-strong)]" aria-hidden="true" />
-            )}
-            <div className="rounded-[6px] border border-l-4 border-l-[var(--border-strong)] border-[var(--border-light)] bg-[var(--surface)] p-2.5">
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Your suggestion</p>
-                <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{formatDate(s.created_at)}</span>
-              </div>
-              <p className="whitespace-pre-wrap break-words text-[12px] leading-snug text-[var(--text-primary)]">
-                {s.description}
-              </p>
-            </div>
-          </div>
-
-          {responsesLoading ? (
-            <p className="flex items-center justify-center gap-2 py-2 text-xs text-[var(--text-secondary)]">
-              <span className="spinner" aria-hidden="true" />
-              Loading conversation...
-            </p>
-          ) : responses.length === 0 ? (
-            <p className="mx-auto w-fit rounded-full border border-[var(--border-light)] bg-[var(--surface)] px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
-              No replies yet. Management will review your suggestion soon.
-            </p>
-          ) : (
-            responses.map((response, index) => {
-              const isStaff = response.author_role === 'staff'
-              const isAccepted = response.decision === 'accepted'
-              const isRejected = response.decision === 'rejected'
-              const isStatusUpdate = response.response_text.startsWith('Status changed to ')
-              const isClarification = response.needs_staff_reply
-              const title = isClarification
-                ? 'Clarification requested'
-                : isStatusUpdate
-                  ? 'Status update'
-                  : isStaff
-                    ? 'Your follow-up'
-                    : isAccepted || isRejected
-                      ? 'Management decision'
-                      : 'Management reply'
-              const RoleIcon = isStaff ? UserRound : BriefcaseBusiness
-              const StatusIcon = isClarification || isStatusUpdate ? AlertCircle : RoleIcon
-              const tone = isAccepted
-                ? 'border-[var(--status-accepted-border)] border-l-4 border-l-[var(--status-accepted-ink)] bg-[var(--status-accepted-bg)]'
-                : isRejected
-                  ? 'border-[var(--status-rejected-border)] border-l-4 border-l-[var(--status-rejected-ink)] bg-[var(--status-rejected-bg)]'
-                  : isClarification
-                    ? 'border-[var(--warning)] border-l-4 border-l-[var(--warning)] bg-[var(--warning-soft)]'
-                    : isStatusUpdate
-                      ? 'border-[var(--border-strong)] border-l-4 border-l-[var(--warning)] bg-[var(--surface-muted)]'
-                      : isStaff
-                        ? 'border-[var(--border-light)] border-l-4 border-l-[var(--border-strong)] bg-[var(--surface)]'
-                        : 'border-[var(--violet)] border-l-4 border-l-[var(--violet)] bg-[var(--violet-soft)]'
-              return (
-                <div key={response.id} className={`relative pl-9 ${index < responses.length - 1 ? 'pb-2' : ''}`}>
-                  <span className={`absolute left-0 top-0.5 flex h-7 w-7 items-center justify-center rounded-full border bg-[var(--surface)] ${isStaff ? 'border-[var(--border-strong)] bg-[var(--info-soft)] text-[var(--info-ink)]' : 'border-[var(--violet)] bg-[var(--violet-soft)] text-[var(--violet-ink)]'}`}>
-                    <RoleIcon className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  {index < responses.length - 1 && (
-                    <span className="absolute bottom-0 left-[13px] top-8 w-px bg-[var(--border-strong)]" aria-hidden="true" />
-                  )}
-                  <div className={`rounded-[6px] border p-2.5 ${tone}`}>
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                        <StatusIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span>{title}</span>
-                      </p>
-                      <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{formatDate(response.created_at)}</span>
-                    </div>
-                    {(isAccepted || isRejected) && (
-                      <span className={`neu-badge ${isAccepted ? 'neu-badge--success' : 'neu-badge--danger'}`}>
-                        {isAccepted ? 'Accepted' : 'Rejected'}
-                      </span>
-                    )}
-                    {isClarification && (
-                      <span className="neu-badge neu-badge--warning">Action needed from you</span>
-                    )}
-                    {(isAccepted || isRejected) && (
-                      <p className="mt-1 text-[10px] font-semibold text-[var(--text-secondary)]">Reason</p>
-                    )}
-                    <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-snug text-[var(--text-primary)]">
-                      {response.response_text}
-                    </p>
-                  </div>
-                </div>
-              )
-            })
-          )}
-        </div>
-
-        {s.closed_at ? (
-          <div className="sw-note flex items-center gap-2">
-            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            This conversation is closed and read-only.
-          </div>
-        ) : (
-          <form onSubmit={handleReply} className="sw-composer">
-            <div className="sw-composer-field">
-              <label htmlFor="staff-workspace-reply" className="sr-only">Reply to management</label>
-              <textarea
-                id="staff-workspace-reply"
-                rows={2}
-                value={replyText}
-                onChange={(event) => setReplyText(event.target.value)}
-                placeholder="Write a reply to management..."
-                className="sw-textarea"
-              />
-              <button
-                type="submit"
-                disabled={replyLoading || !replyText.trim()}
-                aria-busy={replyLoading}
-                className={`btn btn-primary h-9 shrink-0 px-3 text-xs ${FOCUS_RING}`}
-              >
-                {replyLoading ? (
-                  <span className="spinner" aria-hidden="true" />
-                ) : (
-                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                Send
-              </button>
-            </div>
-            {replyError && (
-              <p className="flex items-center gap-1 text-[11px] text-[var(--danger-ink)]" role="alert" aria-live="assertive">
-                <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                {replyError}
-              </p>
-            )}
-          </form>
-        )}
-      </section>
-    )
-  }
-
-  const renderTrack = () => (
-    <div className="flex min-w-0 flex-col lg:min-h-0 lg:flex-1">
-      {renderSearch()}
-
-      {(error || responsesError) && (
-        <div className="mt-3 space-y-2">
-          {error && (
-            <div className="alert alert--error" role="alert" aria-live="assertive">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <p>{error}</p>
-            </div>
-          )}
-          {responsesError && (
-            <div className="alert alert--error" role="alert" aria-live="assertive">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <p>{responsesError}</p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {loading ? (
-        renderSkeleton()
-      ) : suggestion ? (
-        replyOpen ? (
-          <div className="sw-grid lg:min-h-0 lg:flex-1">
-            <div className="hidden min-h-0 min-w-0 lg:block">
-              {renderDetail()}
-            </div>
-            <div className="min-h-0 min-w-0">
-              {renderThread()}
-            </div>
-          </div>
-        ) : (
-          <div className="mt-3 flex min-w-0 flex-col lg:min-h-0 lg:flex-1">
-            {renderDetail('', true)}
-          </div>
-        )
-      ) : (
-        renderEmpty()
-      )}
-    </div>
-  )
-
-  const renderSubmit = () => (
-    <div className="neu-panel mt-4 overflow-hidden">
-      <div className="sw-panel-head">
-        <span className="sw-panel-icon">
-          <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
+  const renderSearchCard = () => (
+    <section className="card flex flex-col gap-4 p-5 sm:p-6">
+      <div className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--accent-ink)]">
+          <Search className="h-5 w-5" aria-hidden="true" />
         </span>
-        <div className="min-w-0 flex-1">
-          <p className="sw-kicker">New submission</p>
-          <h2 className="mt-1 text-[15px] font-bold leading-snug text-[var(--text-primary)]">
-            Share a suggestion
-          </h2>
-          <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-            Submit an idea and track it right here with its reference number.
+        <div>
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">Open a suggestion</h2>
+          <p className="mt-0.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+            Enter the reference number you received after submitting.
           </p>
         </div>
       </div>
-      <div className="p-4 sm:p-6">
-        <SuggestionForm compact onSubmitted={handleSubmitted} />
+
+      <form onSubmit={handleSearch} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <label htmlFor="staff-workspace-reference" className="sr-only">Reference number</label>
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
+          <input
+            id="staff-workspace-reference"
+            type="text"
+            value={referenceNumber}
+            onChange={(event) => setReferenceNumber(event.target.value)}
+            placeholder="e.g. SG-240114-ABCDEFGH"
+            autoCapitalize="characters"
+            className="form-input pl-9 font-mono tracking-wide"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={loading}
+          aria-busy={loading}
+          className={`btn btn-primary shrink-0 gap-1.5 ${FOCUS_RING}`}
+        >
+          {loading ? <span className="spinner" aria-hidden="true" /> : <Search className="h-4 w-4" aria-hidden="true" />}
+          Open
+        </button>
+      </form>
+
+      <div className="neu-inset-sm flex items-start gap-2 p-3">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-ink)]" aria-hidden="true" />
+        <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          No sign-in required. Keep your reference number private — anyone with it can view
+          the conversation and reply.
+        </p>
       </div>
-    </div>
+    </section>
+  )
+
+  const renderInfoCard = () => (
+    <section className="flex flex-col gap-4 rounded-2xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-5 sm:p-6">
+      <div>
+        <h2 className="text-base font-semibold text-[var(--text-primary)]">What you can do here</h2>
+        <p className="mt-0.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+          Follow your suggestion from start to finish.
+        </p>
+      </div>
+      <ul className="flex flex-col gap-3">
+        {[
+          'See the current status and full progress',
+          'Read every reply from management',
+          'Send follow-up messages and answers',
+        ].map((item) => (
+          <li key={item} className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[var(--text-primary)]">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[var(--accent-ink)]">
+              <Check className="h-3 w-3" aria-hidden="true" />
+            </span>
+            {item}
+          </li>
+        ))}
+      </ul>
+      <Link to="/my-suggestions" className={`btn btn-secondary justify-between gap-2 ${FOCUS_RING}`}>
+        <span className="inline-flex items-center gap-2">
+          <ListChecks className="h-4 w-4" aria-hidden="true" />
+          My Suggestions
+        </span>
+        <ChevronRight className="h-4 w-4" aria-hidden="true" />
+      </Link>
+    </section>
+  )
+
+  const renderDetails = (s: TrackedSuggestion) => {
+    const steps = getProgressSteps(s.status as SuggestionStatus, s.closed_at)
+    return (
+      <section className="card flex flex-col gap-5 p-5 sm:p-6">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">Suggestion details</p>
+          <h2 className="mt-1.5 break-words text-lg font-semibold leading-snug text-[var(--text-primary)] [overflow-wrap:anywhere]">
+            {s.title}
+          </h2>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <StatusPill status={s.status} />
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">#{s.reference_number}</span>
+          </div>
+        </div>
+
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-y border-[var(--border-subtle)] py-4">
+          <div>
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Submitted</dt>
+            <dd className="mt-1 text-[12px] font-medium text-[var(--text-primary)]">{formatDate(s.created_at)}</dd>
+          </div>
+          <div>
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Category</dt>
+            <dd className="mt-1 text-[12px] font-medium text-[var(--text-primary)]">{categoryLabels[s.category] || 'Other'}</dd>
+          </div>
+          <div>
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Identity</dt>
+            <dd className="mt-1 text-[12px] font-medium text-[var(--text-primary)]">{s.anonymous ? 'Anonymous' : 'Named'}</dd>
+          </div>
+          <div>
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Last update</dt>
+            <dd className="mt-1 text-[12px] font-medium text-[var(--text-primary)]">{formatDate(s.updated_at)}</dd>
+          </div>
+        </dl>
+
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Description</p>
+          <p className="mt-1.5 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--text-primary)] [overflow-wrap:anywhere]">
+            {s.description}
+          </p>
+        </div>
+
+        {s.resolution_summary && (
+          <div className="rounded-xl border border-[var(--status-accepted-border)] bg-[var(--status-accepted-bg)] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--status-accepted-ink)]">Final outcome</p>
+            <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--text-primary)] [overflow-wrap:anywhere]">
+              {s.resolution_summary}
+            </p>
+          </div>
+        )}
+
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Progress</p>
+          <ol className="mt-3 flex flex-col gap-0">
+            {steps.map((step, index) => (
+              <li key={step.label} className="relative flex gap-3 pb-4 last:pb-0">
+                {index < steps.length - 1 && (
+                  <span
+                    className={`absolute left-[11px] top-6 h-[calc(100%-1.5rem)] w-0.5 ${step.state === 'done' ? 'bg-[var(--primary)]' : 'bg-[var(--border-light)]'}`}
+                    aria-hidden="true"
+                  />
+                )}
+                <span
+                  className={`relative z-[1] flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${
+                    step.state === 'done'
+                      ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--solid-ink)]'
+                      : step.state === 'current'
+                        ? 'border-[var(--primary)] bg-[var(--surface)] text-[var(--primary)] ring-4 ring-[var(--accent-veil)]'
+                        : step.state === 'rejected'
+                          ? 'border-[var(--status-rejected-ink)] bg-[var(--status-rejected-ink)] text-[var(--solid-ink)]'
+                          : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-muted)]'
+                  }`}
+                >
+                  {step.state === 'done' ? (
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                  ) : step.state === 'rejected' ? (
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  ) : (
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+                  )}
+                </span>
+                <div className="min-w-0 pt-0.5">
+                  <p className={`text-[12px] font-semibold ${step.state === 'upcoming' ? 'text-[var(--text-muted)]' : 'text-[var(--text-primary)]'}`}>
+                    {step.label}
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">{step.desc}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+    )
+  }
+
+  const renderMessage = (
+    key: string,
+    author: 'staff' | 'management',
+    text: string,
+    timestamp: string,
+    extra?: { isAccepted?: boolean; isRejected?: boolean; isClarification?: boolean; isStatusUpdate?: boolean }
+  ) => {
+    const isManagement = author === 'management'
+    const label = isManagement
+      ? extra?.isClarification
+        ? 'Management · Clarification'
+        : extra?.isStatusUpdate
+          ? 'Management · Status update'
+          : 'Management'
+      : 'You'
+    const Icon = isManagement ? BriefcaseBusiness : UserRound
+
+    const tone = extra?.isAccepted
+      ? 'border-[var(--status-accepted-border)] bg-[var(--status-accepted-bg)]'
+      : extra?.isRejected
+        ? 'border-[var(--status-rejected-border)] bg-[var(--status-rejected-bg)]'
+        : extra?.isClarification
+          ? 'border-[var(--warning)] bg-[var(--warning-soft)]'
+          : isManagement
+            ? 'border-[var(--accent-border)] bg-[var(--primary-soft)]'
+            : 'border-[var(--border-light)] bg-[var(--surface-muted)]'
+
+    return (
+      <div key={key} className="flex gap-3">
+        <span
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${
+            isManagement
+              ? 'border-[var(--accent-border)] bg-[var(--surface)] text-[var(--accent-ink)]'
+              : 'border-[var(--border-light)] bg-[var(--surface)] text-[var(--text-secondary)]'
+          }`}
+        >
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <div className={`min-w-0 flex-1 rounded-2xl border p-3.5 ${tone}`}>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+              {label}
+              {extra?.isClarification && (
+                <span className="rounded-full bg-[var(--warning)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--solid-ink)]">
+                  Action needed
+                </span>
+              )}
+            </span>
+            <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{formatDate(timestamp)}</span>
+          </div>
+          {(extra?.isAccepted || extra?.isRejected) && (
+            <span className={`neu-badge mb-1.5 ${extra.isAccepted ? 'neu-badge--success' : 'neu-badge--danger'}`}>
+              {extra.isAccepted ? 'Accepted' : 'Rejected'}
+            </span>
+          )}
+          <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--text-primary)] [overflow-wrap:anywhere]">
+            {text}
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  const renderConversation = (s: TrackedSuggestion) => (
+    <section className="card flex min-h-0 flex-col overflow-hidden p-0">
+      <div className="flex shrink-0 items-center gap-2.5 border-b border-[var(--border-light)] px-4 py-3 sm:px-5">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--accent-ink)]">
+          <MessageSquare className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-[var(--text-primary)]">Conversation</p>
+          <p className="text-[11px] text-[var(--text-secondary)]">
+            {responses.length} {responses.length === 1 ? 'reply' : 'replies'} · updates automatically
+          </p>
+        </div>
+        {s.needs_staff_reply && !s.closed_at && (
+          <span className="ml-auto shrink-0 rounded-full bg-[var(--warning-soft)] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[var(--warning-ink)]">
+            Reply requested
+          </span>
+        )}
+      </div>
+
+      <div ref={conversationRef} className="chat-scroll flex max-h-[62vh] min-h-[220px] flex-col gap-3 overflow-y-auto p-4 sm:p-5">
+        {renderMessage('submission', 'staff', s.description, s.created_at)}
+
+        {responsesLoading ? (
+          <p className="flex items-center justify-center gap-2 py-2 text-xs text-[var(--text-secondary)]">
+            <span className="spinner" aria-hidden="true" />
+            Loading conversation...
+          </p>
+        ) : responses.length === 0 ? (
+          <p className="mx-auto w-fit rounded-full border border-[var(--border-light)] bg-[var(--surface-muted)] px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
+            No replies yet. Management will review your suggestion soon.
+          </p>
+        ) : (
+          responses.map((response) => {
+            const isStaff = response.author_role === 'staff'
+            const isAccepted = response.decision === 'accepted'
+            const isRejected = response.decision === 'rejected'
+            const isStatusUpdate = response.response_text.startsWith('Status changed to ')
+            const isClarification = Boolean(response.needs_staff_reply)
+            return renderMessage(
+              response.id,
+              isStaff ? 'staff' : 'management',
+              response.response_text,
+              response.created_at,
+              { isAccepted, isRejected, isClarification, isStatusUpdate }
+            )
+          })
+        )}
+      </div>
+
+      {s.closed_at ? (
+        <div className="flex items-center gap-2 border-t border-[var(--border-light)] px-4 py-3 text-[12px] text-[var(--text-secondary)] sm:px-5">
+          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+          This conversation is closed and read-only.
+        </div>
+      ) : (
+        <form onSubmit={handleReply} className="border-t border-[var(--border-light)] p-3 sm:p-4">
+          {s.needs_staff_reply && (
+            <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-[var(--warning-ink)]">
+              <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              Management is requesting clarification from you.
+            </p>
+          )}
+          <div className="flex items-end gap-2 rounded-2xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-1.5 focus-within:border-[var(--focus-ring)] focus-within:bg-[var(--surface)] focus-within:ring-[3px] focus-within:ring-[var(--focus-ring)]">
+            <label htmlFor="staff-workspace-reply" className="sr-only">Reply to management</label>
+            <textarea
+              id="staff-workspace-reply"
+              rows={2}
+              value={replyText}
+              onChange={(event) => setReplyText(event.target.value)}
+              placeholder="Write your reply..."
+              className="max-h-40 min-h-[40px] flex-1 resize-none border-0 bg-transparent px-2 py-1.5 text-[13px] leading-relaxed text-[var(--text-primary)] outline-none"
+            />
+            <button
+              type="submit"
+              disabled={replyLoading || !replyText.trim()}
+              aria-busy={replyLoading}
+              className={`btn btn-primary h-9 shrink-0 gap-1.5 px-3.5 text-xs ${FOCUS_RING}`}
+            >
+              {replyLoading ? <span className="spinner" aria-hidden="true" /> : <Send className="h-3.5 w-3.5" aria-hidden="true" />}
+              Send
+            </button>
+          </div>
+          {replyError && (
+            <p className="mt-2 flex items-center gap-1 text-[11px] text-[var(--danger-ink)]" role="alert">
+              <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+              {replyError}
+            </p>
+          )}
+        </form>
+      )}
+    </section>
   )
 
   return (
-    <div className="app-shell min-h-screen">
-      {sidebarOpen && (
-        <button
-          type="button"
-          aria-label="Close navigation"
-          onClick={() => setSidebarOpen(false)}
-          className={`fixed inset-0 z-30 bg-[rgba(20,28,26,0.45)] lg:hidden ${FOCUS_RING}`}
-        />
-      )}
+    <div className="app-shell flex min-h-screen flex-col">
+      <Navbar />
 
-      <aside className={`neu-nav fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col border-r border-[var(--border-light)] transition-transform duration-200 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} ${sidebarCollapsed ? 'lg:-translate-x-full' : 'lg:translate-x-0'}`}>
-        <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-[var(--border-strong)] px-5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--accent-ink)]">
-            <MessageSquare className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-[13px] font-bold tracking-tight text-[var(--text-primary)]">
-              Smart Suggestion Box
-            </span>
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              Staff workspace
-            </span>
-          </span>
-          <div className="ml-auto flex items-center gap-1">
-            <NotificationBell />
-            <button
-              type="button"
-              onClick={() => {
-                setSidebarOpen(false)
-                setSidebarCollapsed(true)
-              }}
-              aria-label="Hide navigation"
-              className={`btn btn-ghost p-2 ${FOCUS_RING}`}
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-3 py-4">
-          <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            Workspace
-          </p>
-          <nav className="space-y-1">
-            <div className="relative flex items-center gap-2.5 rounded-xl bg-[var(--primary-soft)] px-3 py-2.5 text-[13px] font-semibold text-[var(--primary)]">
-              <span className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-[var(--primary)]" aria-hidden="true" />
-              <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Staff workspace
-            </div>
-            <Link
-              to="/staff/workspace?tab=submit"
-              onClick={() => setSidebarOpen(false)}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] ${FOCUS_RING}`}
-            >
-              <MessageSquarePlus className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Submit suggestion
-            </Link>
-            <Link
-              to="/"
-              onClick={() => setSidebarOpen(false)}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] ${FOCUS_RING}`}
-            >
-              <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Back to site
-            </Link>
-          </nav>
-
-          <p className="px-3 pb-2 pt-5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            Appearance
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setDarkMode(!darkMode)
-              setSidebarOpen(false)
-            }}
-            aria-pressed={darkMode}
-            className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] ${FOCUS_RING}`}
-          >
-            {darkMode ? (
-              <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
-            {darkMode ? 'Light mode' : 'Dark mode'}
-          </button>
-        </div>
-
-        <div className="border-t border-[var(--border-light)] p-3">
-          <div className="rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] px-3 py-2.5">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-primary)]">
-              <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-ink)]" aria-hidden="true" />
-              Reference-based access
-            </p>
-            <p className="mt-1 text-[10px] leading-snug text-[var(--text-secondary)]">
-              No sign-in required. Keep your reference number private.
-            </p>
-          </div>
-        </div>
-      </aside>
-
-      <div className={`min-w-0 ${mainTab === 'track' ? 'lg:flex lg:h-screen lg:flex-col lg:overflow-hidden' : ''} ${sidebarCollapsed ? 'lg:pl-0' : 'lg:pl-[248px]'}`}>
-        {sidebarCollapsed && (
-          <div className="fixed left-3 top-3 z-30 hidden items-center gap-2 lg:flex">
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed(false)}
-              aria-label="Show navigation"
-              aria-expanded={false}
-              className={`flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-light)] bg-[var(--surface)] text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] ${FOCUS_RING}`}
-            >
-              <Menu className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <NotificationBell />
-          </div>
-        )}
-
-        <div className="neu-nav flex h-16 items-center gap-3 px-3 sm:px-5 lg:hidden">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Open navigation"
-            className={`btn btn-ghost p-2 ${FOCUS_RING}`}
-          >
-            <Menu className="h-5 w-5" aria-hidden="true" />
-          </button>
-          <span className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)]">
-            Staff Workspace
-          </span>
-          <div className="ml-auto">
-            <NotificationBell />
-          </div>
-        </div>
-
-        <main id="main-content" className={`page mx-auto flex w-full min-w-0 max-w-[1120px] flex-col px-3 py-3 sm:px-5 sm:py-4 ${mainTab === 'track' ? 'lg:min-h-0 lg:flex-1' : ''}`}>
-          <div className="flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <main id="main-content" className="w-full flex-1">
+        <div className="mx-auto w-full max-w-[1080px] px-4 py-8 sm:px-6 sm:py-10">
+          <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="ql-kicker">Staff workspace</p>
-              <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[1.65rem] sm:leading-tight">Track &amp; submit suggestions</h1>
-            </div>
-            {suggestion && (
-              <span className={`sw-status sw-status--${suggestion.status} mt-1 shrink-0`}>
-                {STATUS_LABELS[suggestion.status as SuggestionStatus] || 'Unknown'}
-              </span>
-            )}
-          </div>
-
-          <div className="mt-2 flex shrink-0 gap-5 border-b border-[var(--border-light)]" role="tablist" aria-label="Workspace section">
-            {([
-              { key: 'track', label: 'Track', icon: Search },
-              { key: 'submit', label: 'Submit', icon: MessageSquarePlus }
-            ] as const).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={mainTab === tab.key}
-                onClick={() => switchMainTab(tab.key)}
-                className={`-mb-px flex items-center gap-1.5 border-b-2 px-1 py-2.5 text-sm font-medium transition-colors duration-150 ${FOCUS_RING} ${
-                  mainTab === tab.key
-                    ? 'border-[var(--primary)] text-[var(--primary)]'
-                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
+              <Link
+                to="/my-suggestions"
+                className={`mb-2 inline-flex items-center gap-1 text-[12px] font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] ${FOCUS_RING}`}
               >
-                <tab.icon className="h-4 w-4" aria-hidden="true" />
-                {tab.label}
-              </button>
-            ))}
-          </div>
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                My Suggestions
+              </Link>
+              <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[1.7rem]">
+                Suggestion workspace
+              </h1>
+              <p className="mt-1 max-w-lg text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                Track progress and reply to management in one place.
+              </p>
+            </div>
+            {suggestion && <StatusPill status={suggestion.status} />}
+          </header>
 
-          {mainTab === 'track' ? renderTrack() : renderSubmit()}
-        </main>
-      </div>
+          {(error || responsesError) && (
+            <div className="mb-5 space-y-2">
+              {error && (
+                <div className="alert alert--error" role="alert">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <p>{error}</p>
+                </div>
+              )}
+              {responsesError && (
+                <div className="alert alert--error" role="alert">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <p>{responsesError}</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {loading ? (
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]" aria-hidden="true">
+              <div className="card flex flex-col gap-3 p-5">
+                <div className="sw-skeleton h-5 w-1/2" />
+                <div className="sw-skeleton h-3 w-3/4" />
+                <div className="sw-skeleton mt-2 h-24 w-full" />
+              </div>
+              <div className="card flex flex-col gap-3 p-5">
+                <div className="sw-skeleton h-4 w-1/3" />
+                <div className="sw-skeleton h-16 w-2/3" />
+                <div className="sw-skeleton ml-auto h-14 w-1/2" />
+                <div className="sw-skeleton h-16 w-3/5" />
+              </div>
+            </div>
+          ) : suggestion ? (
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:items-start">
+              {renderDetails(suggestion)}
+              {renderConversation(suggestion)}
+            </div>
+          ) : (
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
+              {renderSearchCard()}
+              {renderInfoCard()}
+            </div>
+          )}
+        </div>
+      </main>
+
+      <Footer />
     </div>
   )
 }

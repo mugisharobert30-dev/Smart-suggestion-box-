@@ -4,15 +4,16 @@ import {
   LogOut, Filter, Search, Download, MessageSquare,
   Clock, CheckCircle, AlertCircle, XCircle, Star,
   UserPlus, Users, Pencil, Trash2, ShieldCheck,
-  ArrowLeft, Menu, X, UserRound, BriefcaseBusiness, Send,
+  ArrowLeft, Menu, X, UserRound, Send,
   Activity, Moon, Sun, Tag, CalendarDays, FileText,
-  RefreshCw, ChevronDown, ChevronUp, LayoutGrid, Settings,
-  Eye, Monitor, Building2, BarChart3
+  ChevronDown, ChevronUp, LayoutGrid,
+  Monitor, Building2, BarChart3,
+  Lightbulb, ListFilter, Settings
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { formatDate, isAdminRole } from '../utils/helpers'
 import {
-  STATUS_LABELS, STATUS_COLORS,
+  STATUS_LABELS,
 } from '../types'
 import type { SuggestionCategory, SuggestionStatus, Response } from '../types'
 import { useToast } from '../components/toast-context'
@@ -55,8 +56,6 @@ const RESPOND_STATUSES = ['under_review', 'in_progress', 'accepted', 'rejected']
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]'
 
-const ACTION_BUTTON_CLASS = `btn w-full px-3 py-1.5 text-[11px] sm:w-auto sm:min-w-[130px] ${FOCUS_RING}`
-
 const STATUS_BUTTON_TONES: Record<
   (typeof RESPOND_STATUSES)[number],
   { soft: string; solid: string; send: string }
@@ -83,13 +82,6 @@ const STATUS_BUTTON_TONES: Record<
   }
 }
 
-const CONFIRM_LABELS: Record<(typeof RESPOND_STATUSES)[number], string> = {
-  under_review: 'Confirm Review',
-  in_progress: 'Confirm Progress',
-  accepted: 'Confirm Accepted',
-  rejected: 'Confirm Rejected'
-}
-
 function getErrorMessage(error: unknown, fallback: string) {
   if (error && typeof error === 'object' && 'message' in error) {
     const message = (error as { message?: unknown }).message
@@ -108,15 +100,6 @@ function slugifyCategory(label: string) {
     .trim()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
-}
-
-function formatWorkspaceTime(value: string) {
-  const date = new Date(value)
-  const today = new Date()
-  if (date.toDateString() === today.toDateString()) {
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  }
-  return date.toLocaleDateString([], { month: 'short', day: 'numeric' })
 }
 
 export default function AdminDashboard() {
@@ -143,14 +126,14 @@ export default function AdminDashboard() {
   const [responsesLoading, setResponsesLoading] = useState(false)
   const [updating, setUpdating] = useState(false)
   const [descExpanded, setDescExpanded] = useState(false)
+  const [conversationExpanded, setConversationExpanded] = useState(false)
   const descToggleRef = useRef<HTMLButtonElement>(null)
   const descCloseRef = useRef<HTMLButtonElement>(null)
-  const descBackdropMouseDown = useRef(false)
   const [stats, setStats] = useState({
     total: 0,
     pending: 0,
-    accepted: 0,
-    priority: 0
+    review: 0,
+    responded: 0
   })
   const [role, setRole] = useState('')
   const [showAdmins, setShowAdmins] = useState(false)
@@ -560,6 +543,8 @@ export default function AdminDashboard() {
         query = query.in('status', ['submitted', 'under_review'])
       } else if (activeFilters.status === 'active') {
         query = query.in('status', ['accepted', 'in_progress'])
+      } else if (activeFilters.status === 'responded') {
+        query = query.in('status', ['accepted', 'in_progress', 'rejected'])
       } else if (activeFilters.status) {
         query = query.eq('status', activeFilters.status)
       }
@@ -614,13 +599,10 @@ export default function AdminDashboard() {
 
   const activeStat = {
     total: !filters.status && !filters.priority && !filters.search && !filters.category && !filters.assignedTo,
-    pending: filters.status === 'pending' && !filters.priority,
-    progress: filters.status === 'active' && !filters.priority,
-    priority: filters.priority === 'true' && !filters.status
+    pending: filters.status === 'submitted' && !filters.priority,
+    review: filters.status === 'under_review' && !filters.priority,
+    responded: filters.status === 'responded' && !filters.priority
   }
-
-  const statCardClass = (variant: string, selected: boolean) =>
-    `ql-kpi ql-kpi--${variant} group relative flex min-w-0 items-center text-left ${selected ? 'is-active' : ''} ${FOCUS_RING}`
 
   const fetchStats = async () => {
     try {
@@ -628,9 +610,11 @@ export default function AdminDashboard() {
       if (all) {
         setStats({
           total: all.length,
-          pending: all.filter(s => s.status === 'submitted' || s.status === 'under_review').length,
-          accepted: all.filter(s => s.status === 'accepted' || s.status === 'in_progress').length,
-          priority: all.filter(s => s.priority).length
+          pending: all.filter(s => s.status === 'submitted').length,
+          review: all.filter(s => s.status === 'under_review').length,
+          responded: all.filter(
+            s => s.status === 'accepted' || s.status === 'in_progress' || s.status === 'rejected'
+          ).length
         })
       }
     } catch (error) {
@@ -678,16 +662,6 @@ export default function AdminDashboard() {
     } finally {
       setUpdating(false)
     }
-  }
-
-  const assignSuggestion = async (assignedTo: string | null) => {
-    if (!selectedSuggestion || !canChangeAssignee) return
-    const message = assignedTo
-      ? `Assigned to ${getAssigneeName(assignedTo)}.`
-      : 'Assignment removed.'
-    await updateSuggestion(selectedSuggestion.id, {
-      assigned_to: assignedTo
-    }, message)
   }
 
   const fetchResponses = async (suggestionId: string) => {
@@ -874,6 +848,7 @@ export default function AdminDashboard() {
     setSelectedSuggestion(suggestion)
     setShowDetailModal(true)
     setDescExpanded(false)
+    setConversationExpanded(false)
   }
 
   const closeSuggestion = () => {
@@ -882,6 +857,7 @@ export default function AdminDashboard() {
     setPendingStatus('')
     setShowDetailModal(false)
     setDescExpanded(false)
+    setConversationExpanded(false)
   }
 
   const requestedReference = (searchParams.get('ref') || '').trim()
@@ -1004,350 +980,298 @@ export default function AdminDashboard() {
   const renderStatusControls = () => {
     if (selectedSuggestion?.closed_at) {
       return (
-        <div className="space-y-2">
-          <p className="rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
-            This suggestion is closed. Status and replies are read-only.
-          </p>
+        <div className="flex flex-col gap-2">
           <button
             type="button"
             onClick={() => void reopenSuggestion()}
             disabled={updating}
-            className={`btn btn-ghost w-full px-3 py-1.5 text-[11px] ${FOCUS_RING}`}
+            className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-light)] bg-[var(--surface)] px-3 py-2 text-[12px] font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] disabled:opacity-50 ${FOCUS_RING}`}
           >
-            <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+            <Activity className="h-4 w-4" aria-hidden="true" />
             {updating ? 'Reopening...' : 'Reopen Suggestion'}
           </button>
         </div>
       )
     }
-    const selectedTone = pendingStatus
-      ? STATUS_BUTTON_TONES[pendingStatus as (typeof RESPOND_STATUSES)[number]]
-      : null
-    const confirmLabel = pendingStatus
-      ? CONFIRM_LABELS[pendingStatus as (typeof RESPOND_STATUSES)[number]]
-      : 'Confirm Status'
-    const isDecision = pendingStatus === 'accepted' || pendingStatus === 'rejected'
     return (
-      <>
-        <div className="flex flex-wrap justify-center gap-2">
-          {RESPOND_STATUSES.map((key) => {
-            const label = STATUS_LABELS[key]
-            const tone = STATUS_BUTTON_TONES[key]
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setPendingStatus(pendingStatus === key ? '' : key)}
-                disabled={updating}
-                aria-pressed={pendingStatus === key}
-                aria-label={`Set status to ${label}`}
-                title={`Set status to ${label}`}
-                className={`flex h-8 w-24 shrink-0 items-center justify-center whitespace-nowrap rounded-[6px] border px-1 text-[11px] font-medium transition-[background-color,border-color,color] duration-150 disabled:opacity-50 ${FOCUS_RING} ${
-                  pendingStatus === key ? tone.solid : tone.soft
-                }`}
-              >
-                {label}
-              </button>
-            )
-          })}
-        </div>
-        <div className="mt-3 flex justify-center">
+      <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => submitResponse()}
-            disabled={updating || !pendingStatus || (isDecision && !responseText.trim())}
-            className={`${ACTION_BUTTON_CLASS} border-transparent text-[var(--solid-ink)] ${
-              selectedTone ? selectedTone.send : 'border-[var(--border-light)] bg-[var(--surface-muted)] text-[var(--text-secondary)]'
-            }`}
+            onClick={() => setPendingStatus('under_review')}
+            disabled={updating}
+            aria-pressed={pendingStatus === 'under_review'}
+            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#E2A33C] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'under_review' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
           >
-            <CheckCircle className="h-3.5 w-3.5" aria-hidden="true" />
-            {updating ? 'Saving...' : confirmLabel}
+            <Clock className="h-4 w-4" aria-hidden="true" />
+            Under Review
+          </button>
+          <button
+            type="button"
+            onClick={() => setPendingStatus('in_progress')}
+            disabled={updating}
+            aria-pressed={pendingStatus === 'in_progress'}
+            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#2B5A8C] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'in_progress' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
+          >
+            <Activity className="h-4 w-4" aria-hidden="true" />
+            In Progress
+          </button>
+          <button
+            type="button"
+            onClick={() => setPendingStatus('accepted')}
+            disabled={updating}
+            aria-pressed={pendingStatus === 'accepted'}
+            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--success)] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'accepted' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
+          >
+            <CheckCircle className="h-4 w-4" aria-hidden="true" />
+            Accept Suggestion
+          </button>
+          <button
+            type="button"
+            onClick={() => setPendingStatus('rejected')}
+            disabled={updating}
+            aria-pressed={pendingStatus === 'rejected'}
+            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--danger)] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'rejected' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
+          >
+            <XCircle className="h-4 w-4" aria-hidden="true" />
+            Reject
           </button>
         </div>
-      </>
+        <button
+          type="button"
+          onClick={() => void submitResponse(pendingStatus)}
+          disabled={updating || !pendingStatus}
+          className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] transition hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+        >
+          <CheckCircle className="h-4 w-4" aria-hidden="true" />
+          {updating ? 'Confirming...' : 'Confirm'}
+        </button>
+      </div>
     )
   }
 
-  const renderComposer = (idPrefix: string, includeStatus = true) => (
-    <div className="mt-auto shrink-0 space-y-1">
-      <div className="ql-inset p-1.5">
-        <div className="flex items-end gap-1.5">
-          <textarea
-            id={`management-reply-${idPrefix}`}
-            value={responseText}
-            onChange={(e) => setResponseText(e.target.value)}
-            rows={2}
-            className="form-input h-12 min-h-[48px] flex-1 resize-none py-1.5 text-xs leading-snug"
-            placeholder="Type your message here..."
-            aria-label="Write a reply"
-          />
-          <button
-            type="button"
-            onClick={() => submitResponse('')}
-            disabled={updating || !responseText.trim()}
-            aria-busy={updating}
-            className={`btn btn-primary h-9 shrink-0 px-3 text-xs ${FOCUS_RING}`}
-          >
-            {updating ? (
-              <span className="spinner" aria-hidden="true" />
-            ) : (
-              <Send className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            Send Reply
-          </button>
-        </div>
-      </div>
-      {includeStatus && (
-        <div className="ql-inset p-2">
-          {renderStatusControls()}
-        </div>
-      )}
+  const renderComposer = (idPrefix: string) => (
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
+      <textarea
+        id={`management-reply-${idPrefix}`}
+        value={responseText}
+        onChange={(e) => setResponseText(e.target.value)}
+        rows={3}
+        className="min-h-[78px] flex-1 resize-none rounded-xl border border-[var(--border-light)] bg-[var(--surface)] px-3.5 py-3 text-[12.5px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)] focus:outline-none"
+        placeholder="Write your response to the staff member..."
+        aria-label="Write a response to the staff member"
+      />
+      <button
+        type="button"
+        onClick={() => submitResponse('')}
+        disabled={updating || !responseText.trim()}
+        aria-busy={updating}
+        className={`inline-flex shrink-0 items-center justify-center gap-2 self-end rounded-xl bg-[var(--primary)] px-5 py-2.5 text-[13px] font-semibold text-white shadow-[var(--shadow-soft)] transition hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+      >
+        {updating ? (
+          <span className="spinner" aria-hidden="true" />
+        ) : (
+          <Send className="h-4 w-4" aria-hidden="true" />
+        )}
+        Send
+      </button>
     </div>
   )
 
-  const renderConversation = (suggestion: Suggestion, idPrefix: string, includeStatus = true, options?: { showHeader?: boolean; className?: string }) => (
-    <div className={`ql-card ql-card--base flex min-h-0 min-w-0 flex-col gap-1 sm:gap-1.5 ${options?.className || ''}`}>
-      {options?.showHeader !== false && (
-      <div className="ql-thread__header px-3 py-2.5">
-        <div className="flex min-w-0 items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Active request</p>
-            <h2 className="mt-1 break-words text-sm font-semibold leading-snug text-[var(--text-primary)] [overflow-wrap:anywhere]">
-              {suggestion.title}
-            </h2>
-            <p className="mt-1 break-all font-mono text-[11px] text-[var(--text-secondary)]">
-              Ref: {suggestion.reference_number}
-            </p>
-          </div>
-          <span className={`inline-flex shrink-0 items-center ${STATUS_COLORS[suggestion.status]}`}>
-            {getStatusIcon(suggestion.status)}
-            <span className="ml-1">{STATUS_LABELS[suggestion.status]}</span>
-          </span>
-        </div>
-      </div>
-      )}
-      <div className="chat-scroll neu-inset min-h-0 flex-1 space-y-2 overflow-y-auto p-2 sm:p-2.5">
-        <div className={`relative pl-9 ${responses.length > 0 ? 'pb-2' : ''}`}>
-          <span className="absolute left-0 top-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--info-soft)] text-[var(--info-ink)]">
-            <UserRound className="h-4 w-4" aria-hidden="true" />
-          </span>
-          {responses.length > 0 && (
-            <span className="absolute bottom-0 left-[13px] top-8 w-px bg-[var(--border-strong)]" aria-hidden="true" />
-          )}
-          <div className="rounded-[6px] border border-l-4 border-l-[var(--border-strong)] border-[var(--border-light)] bg-[var(--surface)] p-2.5">
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Staff submission</p>
-              <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{formatDate(suggestion.created_at)}</span>
-            </div>
-            <p className="whitespace-pre-wrap break-words text-[12px] leading-snug text-[var(--text-primary)]">
-              {suggestion.description}
-            </p>
-          </div>
-        </div>
-
-        {responsesLoading ? (
-          <p className="flex items-center justify-center gap-2 py-2 text-xs text-[var(--text-secondary)]">
-            <span className="spinner" aria-hidden="true" />
-            Loading conversation...
-          </p>
-        ) : responses.length === 0 ? (
-          <p className="mx-auto w-fit rounded-full border border-[var(--border-light)] bg-[var(--surface)] px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
-            No replies yet. Management will review this soon.
-          </p>
-        ) : (
-          responses.map((response, index) => {
+  const renderConversationList = (suggestion: Suggestion) => {
+    const visibleResponses = conversationExpanded || responses.length <= 3 ? responses : responses.slice(-3)
+    const formatStamp = (value: string) =>
+      new Date(value).toLocaleString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      })
+    if (responsesLoading) {
+      return (
+        <p className="flex items-center justify-center gap-2 py-6 text-[11px] text-[var(--text-secondary)]">
+          <span className="spinner" aria-hidden="true" />
+          Loading conversation...
+        </p>
+      )
+    }
+    if (responses.length === 0) {
+      return (
+        <p className="py-6 text-center text-[11.5px] text-[var(--text-muted)]">
+          No replies yet. Management will review this soon.
+        </p>
+      )
+    }
+    return (
+      <div className="chat-scroll min-h-[180px] max-h-[58vh] overflow-y-auto pr-1">
+        <div className="relative space-y-3">
+          <span className="absolute bottom-3 left-3 top-3 w-px bg-[var(--border-light)]" aria-hidden="true" />
+          {visibleResponses.map((response) => {
             const isStaff = response.author_role === 'staff' || (!response.author_role && !response.admin_id)
-            const isAccepted = response.decision === 'accepted'
-            const isRejected = response.decision === 'rejected'
-            const isStatusUpdate = response.response_text.startsWith('Status changed to ')
-            const isClarification = response.needs_staff_reply
-            const title = isClarification
-              ? 'Clarification requested'
-              : isStatusUpdate
-                ? 'Status update'
-                : isStaff
-                  ? 'Staff follow-up'
-                  : isAccepted || isRejected
-                    ? 'Management decision'
-                    : 'Management reply'
-            const RoleIcon = isStaff ? UserRound : BriefcaseBusiness
-            const StatusIcon = isClarification || isStatusUpdate ? AlertCircle : RoleIcon
-            const tone = isAccepted
-              ? 'border-[var(--status-accepted-border)] border-l-4 border-l-[var(--status-accepted-ink)] bg-[var(--status-accepted-bg)]'
-              : isRejected
-                ? 'border-[var(--status-rejected-border)] border-l-4 border-l-[var(--status-rejected-ink)] bg-[var(--status-rejected-bg)]'
-                : isClarification
-                  ? 'border-[var(--warning)] border-l-4 border-l-[var(--warning)] bg-[var(--warning-soft)]'
-                  : isStatusUpdate
-                    ? 'border-[var(--border-strong)] border-l-4 border-l-[var(--warning)] bg-[var(--surface-muted)]'
-                    : isStaff
-                      ? 'border-[var(--border-light)] border-l-4 border-l-[var(--border-strong)] bg-[var(--surface)]'
-                      : 'border-[var(--status-review-border)] border-l-4 border-l-[var(--status-review-ink)] bg-[var(--warning-soft)]'
+            const name = isStaff
+              ? (suggestion.anonymous ? 'Anonymous' : (suggestion.submitter_name || 'Staff'))
+              : 'Management'
             return (
-              <div key={response.id} className={`relative pl-9 ${index < responses.length - 1 ? 'pb-2' : ''}`}>
-                <span className={`absolute left-0 top-0.5 flex h-7 w-7 items-center justify-center rounded-full border bg-[var(--surface)] ${isStaff ? 'border-[var(--border-strong)] bg-[var(--info-soft)] text-[var(--info-ink)]' : 'border-[var(--status-review-border)] bg-[var(--warning-soft)] text-[var(--status-review-ink)]'}`}>
-                  <RoleIcon className="h-4 w-4" aria-hidden="true" />
-                </span>
-                {index < responses.length - 1 && (
-                  <span className="absolute bottom-0 left-[13px] top-8 w-px bg-[var(--border-strong)]" aria-hidden="true" />
-                )}
-                <div className={`rounded-[6px] border p-2.5 ${tone}`}>
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <p className={`flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide ${isStaff ? 'text-[var(--text-muted)]' : 'text-[var(--status-review-ink)]'}`}>
-                      <StatusIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <span>{title}</span>
+              <div key={response.id} className="relative pl-7">
+                <span
+                  className={`absolute left-[6px] top-3 h-3 w-3 rounded-full border-2 bg-[var(--surface)] ${isStaff ? 'border-[#E2A33C]' : 'border-[var(--success)]'}`}
+                  aria-hidden="true"
+                />
+                <div className="flex items-start gap-2.5">
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white ${isStaff ? 'bg-[#E2A33C]' : 'bg-[var(--success)]'}`}>
+                    <UserRound className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div className={`min-w-0 flex-1 rounded-2xl px-4 py-2.5 ${isStaff ? 'bg-[#FBF0DE]' : 'bg-[#E9F1E6]'}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 text-[11.5px] leading-snug">
+                        <span className={`font-bold ${isStaff ? 'text-[var(--gold-ink)]' : 'text-[var(--success-ink)]'}`}>{name}</span>
+                        <span className="font-normal text-[var(--text-muted)]"> · {formatStamp(response.created_at)}</span>
+                      </p>
+                      <span className="mt-0.5 shrink-0 text-[15px] leading-none tracking-[0.15em] text-[var(--text-muted)]" aria-hidden="true">···</span>
+                    </div>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-[12.5px] leading-relaxed text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+                      {response.response_text}
                     </p>
-                    <span className="shrink-0 text-[10px] text-[var(--text-muted)]">{formatDate(response.created_at)}</span>
                   </div>
-                  {(isAccepted || isRejected) && (
-                    <span className={`neu-badge ${isAccepted ? 'neu-badge--success' : 'neu-badge--danger'}`}>
-                      {isAccepted ? 'Accepted' : 'Rejected'}
-                    </span>
-                  )}
-                  {isClarification && (
-                    <span className="neu-badge neu-badge--warning">Action needed from staff</span>
-                  )}
-                  {(isAccepted || isRejected) && (
-                    <p className="mt-1 text-[10px] font-semibold text-[var(--text-secondary)]">Reason</p>
-                  )}
-                  <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-snug text-[var(--text-primary)]">
-                    {response.response_text}
-                  </p>
                 </div>
               </div>
             )
-          })
-        )}
+          })}
+        </div>
       </div>
-      {suggestion.closed_at ? (
-        <p className="shrink-0 rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
-          This conversation is closed and read-only.
-        </p>
-      ) : (
-        renderComposer(idPrefix, includeStatus)
-      )}
-    </div>
-  )
+    )
+  }
 
   const renderWorkspaceList = (className = '') => {
-    const items = suggestions
-
+    const statusSubtext: Record<string, string> = {
+      submitted: 'Awaiting review',
+      under_review: 'In review',
+      in_progress: 'In progress',
+      accepted: 'Approved',
+      rejected: 'Closed'
+    }
+    const statusDot: Record<string, string> = {
+      submitted: 'bg-[var(--warning)]',
+      under_review: 'bg-[#2B5A8C]',
+      in_progress: 'bg-[#2B5A8C]',
+      accepted: 'bg-[var(--success)]',
+      rejected: 'bg-[var(--danger)]'
+    }
     return (
-      <div className={`ql-card ql-card--low neu-panel-sm workspace-side-panel flex min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--page-bg)] ${className}`}>
-        <div className="flex shrink-0 items-center gap-3 border-b border-[var(--border-light)] bg-[var(--page-bg)] px-4 py-3">
-          <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--accent-ink)]">
-            <MessageSquare className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold tracking-tight text-[var(--text-primary)]">Suggestions</p>
-            <p className="truncate text-[11px] text-[var(--text-secondary)]">Review and manage staff suggestions</p>
+      <div className={`flex min-h-0 min-w-0 flex-col rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)] sm:p-5 ${className}`}>
+        <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">Recent Suggestions</h2>
+            <p className="truncate text-[12px] text-[var(--text-secondary)]">
+              {suggestions.length} {suggestions.length === 1 ? 'suggestion' : 'suggestions'} in view — review and respond
+            </p>
           </div>
-          <span className="inline-flex items-center rounded-full bg-[var(--panel-tint-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">
-            {suggestions.length} total
-          </span>
+          <button
+            type="button"
+            onClick={() => applyQuickFilter({})}
+            className={`shrink-0 rounded-lg bg-[var(--gold)] px-4 py-2 text-[12.5px] font-semibold text-[#3a2a08] transition hover:brightness-95 ${FOCUS_RING}`}
+          >
+            See All
+          </button>
         </div>
 
-        <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2.5 pb-2.5 pt-0 sm:px-3 sm:pb-3 sm:pt-0">
+        <div className="chat-scroll min-h-0 flex-1 overflow-y-auto pb-2">
           {authError ? (
             <p className="py-6 text-xs text-[var(--danger-ink)]" role="alert">{authError}</p>
           ) : loading ? (
-            <p className="flex items-center justify-center gap-2 py-6 text-xs text-[var(--text-secondary)]">
+            <p className="flex items-center justify-center gap-2 py-10 text-xs text-[var(--text-secondary)]">
               <span className="spinner" aria-hidden="true" />
-              Loading conversations...
+              Loading suggestions...
             </p>
-          ) : items.length === 0 ? (
-            <p className="empty-state">No conversations found</p>
+          ) : suggestions.length === 0 ? (
+            <div className="rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] py-14 text-center">
+              <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--gold-soft)] text-[var(--gold-ink)]">
+                <MessageSquare className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <p className="text-sm font-semibold text-[var(--text-primary)]">No suggestions match</p>
+              <p className="mt-1 text-[12px] text-[var(--text-secondary)]">Try clearing the filters or adjusting your search.</p>
+            </div>
           ) : (
-            <>
-              <div className="sticky top-0 z-20 -mx-2.5 bg-[var(--page-bg)] px-2.5 pb-2.5 sm:-mx-3 sm:px-3 sm:pb-3">
-                <div className="flex items-center gap-3 rounded-lg bg-[var(--panel-tint)] px-3 py-2 text-[11px] font-medium text-[var(--text-secondary)]">
-                  <span className="min-w-0 flex-1 pl-[52px]">Title &amp; Description</span>
-                  <span className="hidden w-28 shrink-0 lg:block">Submitted by</span>
-                  <span className="hidden w-32 shrink-0 md:block">Category</span>
-                  <span className="hidden w-24 shrink-0 sm:block">Priority</span>
-                  <span className="w-28 shrink-0 sm:w-32">Status</span>
-                  <span className="hidden w-24 shrink-0 xl:block">Last Updated</span>
-                  <span className="w-8 shrink-0 text-right">Actions</span>
-                </div>
-              </div>
-
-              <div className="space-y-2.5">
-                {items.map((suggestion) => {
-                  const isCurrent = selectedSuggestion?.id === suggestion.id
-                  const statusTone = (RESPOND_STATUSES as readonly string[]).includes(suggestion.status)
-                    ? `border ${STATUS_BUTTON_TONES[suggestion.status as (typeof RESPOND_STATUSES)[number]].soft}`
-                    : 'border border-[var(--border-light)] bg-[var(--surface-muted)] text-[var(--text-secondary)]'
-                  return (
-                    <div
-                      key={suggestion.id}
-                      onClick={() => openSuggestion(suggestion)}
-                      className={`flex cursor-pointer items-center gap-3 rounded-xl border bg-[var(--surface)] px-3 py-3 shadow-[0_1px_2px_rgba(38,50,49,0.05)] transition-all ${isCurrent ? 'border-[var(--accent-border)] bg-[var(--primary-soft)]' : 'border-[var(--border-light)] hover:border-[var(--accent-border)] hover:shadow-[0_4px_14px_rgba(38,50,49,0.09)]'} ${FOCUS_RING}`}
-                    >
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--accent-ink)]">
-                          {getCategoryIcon(suggestion.category, 'h-5 w-5')}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[13px] font-semibold leading-5 text-[var(--text-primary)]">{suggestion.title}</p>
-                          <p className="truncate text-[11px] leading-4 text-[var(--text-secondary)]">{suggestion.description}</p>
-                          <p className="mt-0.5 font-mono text-[10px] leading-4 text-[var(--text-muted)]">#{suggestion.reference_number}</p>
-                        </div>
-                      </div>
-
-                      <div className="hidden w-28 shrink-0 truncate text-[11px] font-medium text-[var(--text-primary)] lg:block">
-                        {suggestion.anonymous ? 'Anonymous' : (suggestion.submitter_name || 'Unknown')}
-                      </div>
-
-                      <div className="hidden w-32 shrink-0 md:block">
-                        <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--border-light)] bg-[var(--panel-tint-soft)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-secondary)]">
-                          {getCategoryIcon(suggestion.category, 'h-3.5 w-3.5 shrink-0')}
-                          <span className="truncate">{categoryLabels[suggestion.category] || 'Other'}</span>
-                        </span>
-                      </div>
-
-                      <div className="hidden w-24 shrink-0 sm:block">
-                        {suggestion.priority ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--warning-soft)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--warning-ink)]">
-                            <Star className="h-3 w-3 fill-current" aria-hidden="true" />
-                            High
+            <div className="space-y-3">
+              {suggestions.map((suggestion, index) => {
+                const isCurrent = selectedSuggestion?.id === suggestion.id
+                const statusTone = (RESPOND_STATUSES as readonly string[]).includes(suggestion.status)
+                  ? `border ${STATUS_BUTTON_TONES[suggestion.status as (typeof RESPOND_STATUSES)[number]].soft}`
+                  : 'border border-[var(--border-light)] bg-[var(--surface-muted)] text-[var(--text-secondary)]'
+                const titleWords = (suggestion.title || '').trim().split(/\s+/).filter(Boolean)
+                const refChars = (suggestion.reference_number || '').replace(/[^A-Za-z0-9]/g, '')
+                const initials = (titleWords.length >= 2
+                  ? titleWords[0][0] + titleWords[1][0]
+                  : (refChars.slice(-2) || titleWords[0]?.slice(0, 2) || 'SS')).toUpperCase()
+                const badgeTone = index % 3 === 0
+                  ? 'bg-[var(--primary)] text-white'
+                  : index % 3 === 1
+                    ? 'bg-[var(--gold)] text-[#3a2a08]'
+                    : 'bg-[var(--primary-soft)] text-[var(--accent-ink)]'
+                return (
+                  <div
+                    key={suggestion.id}
+                    onClick={() => openSuggestion(suggestion)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        openSuggestion(suggestion)
+                      }
+                    }}
+                    className={`group flex cursor-pointer flex-col gap-3 rounded-2xl border bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)] transition-all duration-150 sm:flex-row sm:items-center ${isCurrent ? 'border-[var(--accent-border)] ring-1 ring-[var(--accent-border)]' : 'border-[var(--border-light)] hover:border-[var(--accent-border)] hover:shadow-[var(--shadow-card)]'} ${FOCUS_RING}`}
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold ${badgeTone}`}>
+                        {initials}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-1 text-[14px] font-semibold leading-snug text-[var(--text-primary)]">
+                          {suggestion.title}
+                        </p>
+                        <p className="mt-0.5 flex items-center gap-1 overflow-hidden text-[12px] text-[var(--text-secondary)]">
+                          <span className="inline-flex shrink-0 items-center gap-1">
+                            {getCategoryIcon(suggestion.category, 'h-3 w-3 text-[var(--text-muted)]')}
+                            {categoryLabels[suggestion.category] || 'Other'}
                           </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-light)] bg-[var(--page-bg)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-secondary)]">
-                            <Star className="h-3 w-3" aria-hidden="true" />
-                            Normal
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="w-28 shrink-0 sm:w-32">
-                        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[10.5px] font-semibold ${statusTone}`}>
-                          {getStatusIcon(suggestion.status, 'h-3.5 w-3.5')}
-                          <span className="truncate">{STATUS_LABELS[suggestion.status]}</span>
-                        </span>
-                      </div>
-
-                      <div className="hidden w-24 shrink-0 text-[11px] text-[var(--text-muted)] xl:block">
-                        {formatDate(suggestion.updated_at || suggestion.created_at)}
-                      </div>
-
-                      <div className="w-8 shrink-0 text-right">
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            openSuggestion(suggestion)
-                          }}
-                          aria-label={`View ${suggestion.title}`}
-                          className={`flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-light)] bg-[var(--page-bg)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--accent-ink)] ${FOCUS_RING}`}
-                        >
-                          <Eye className="h-4 w-4" aria-hidden="true" />
-                        </button>
+                          <span className="text-[var(--text-muted)]" aria-hidden="true">·</span>
+                          <span className="truncate font-mono text-[var(--text-muted)]">#{suggestion.reference_number}</span>
+                        </p>
                       </div>
                     </div>
-                  )
-                })}
-              </div>
-            </>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--text-secondary)]">
+                      <span className="hidden items-center gap-1.5 md:flex">
+                        <CalendarDays className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                        {formatDate(suggestion.created_at)}
+                      </span>
+                      <span className="hidden items-center gap-1.5 border-l border-[var(--border-subtle)] pl-3 lg:flex">
+                        <Star className={`h-3.5 w-3.5 ${suggestion.priority ? 'fill-[var(--gold)] text-[var(--gold)]' : 'text-[var(--text-muted)]'}`} aria-hidden="true" />
+                        {suggestion.priority ? 'High priority' : 'Normal'}
+                      </span>
+                      <span className="hidden items-center gap-1.5 border-l border-[var(--border-subtle)] pl-3 xl:flex">
+                        <UserRound className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                        {suggestion.anonymous ? 'Anonymous' : (suggestion.submitter_name || 'Named staff')}
+                      </span>
+                    </div>
+
+                    <div className="flex shrink-0 flex-col items-start gap-1 border-t border-[var(--border-subtle)] pt-2 sm:w-[160px] sm:items-end sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+                      <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold ${statusTone}`}>
+                        {getStatusIcon(suggestion.status, 'h-3.5 w-3.5')}
+                        <span className="truncate">{STATUS_LABELS[suggestion.status]}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-[10.5px] text-[var(--text-muted)]">
+                        <span className={`h-1.5 w-1.5 rounded-full ${statusDot[suggestion.status] || 'bg-[var(--text-muted)]'}`} aria-hidden="true" />
+                        {statusSubtext[suggestion.status] || 'Open'}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           )}
         </div>
       </div>
@@ -1443,16 +1367,16 @@ export default function AdminDashboard() {
         />
       )}
 
-      <aside className={`neu-nav fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col border-r border-[var(--border-light)] transition-transform duration-200 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} ${sidebarCollapsed ? 'lg:-translate-x-full' : 'lg:translate-x-0'}`}>
-        <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-[var(--border-strong)] px-5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)] text-[var(--solid-ink)]">
+      <aside className={`fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-[var(--border-light)] bg-[var(--surface)] transition-transform duration-200 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} ${sidebarCollapsed ? 'lg:-translate-x-full' : 'lg:translate-x-0'}`}>
+        <div className="flex h-16 shrink-0 items-center gap-2.5 px-5">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--gold-soft)] text-[var(--gold-ink)]">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
           </span>
-          <span className="min-w-0">
-            <span className="block truncate text-[13px] font-semibold tracking-tight text-[var(--text-primary)]">
-              Smart Suggestion Box
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px] font-bold tracking-tight text-[var(--text-primary)]">
+              Smart<span className="text-[var(--gold)]">Box</span>
             </span>
-            <span className="block text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+            <span className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--text-muted)]">
               Management
             </span>
           </span>
@@ -1463,35 +1387,60 @@ export default function AdminDashboard() {
               setSidebarCollapsed(true)
             }}
             aria-label="Hide navigation"
-            className={`btn btn-ghost ml-auto p-2 ${FOCUS_RING}`}
+            className={`rounded-lg p-2 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="flex-1 px-3 py-5">
-          <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+        <div className="flex-1 overflow-y-auto px-3 pb-4 pt-2">
+          <p className="px-3 pb-2 pt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
             Workspace
           </p>
-          <div className="relative flex items-center gap-2.5 rounded-xl bg-[var(--primary-soft)] px-3 py-2.5 text-[13px] font-semibold text-[var(--primary)]">
-            <span className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-[var(--primary)]" aria-hidden="true" />
-            <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Request Workspace
-          </div>
-          <div className="mt-1 space-y-1">
-            {role === 'superadmin' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAdmins(true)
-                  setSidebarOpen(false)
-                }}
-                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
-              >
-                <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-                Manage Admins
-              </button>
-            )}
+          <nav className="space-y-1">
+            <button
+              type="button"
+              onClick={() => {
+                applyQuickFilter({})
+                setSidebarOpen(false)
+              }}
+              aria-pressed={!filters.status && !filters.priority && !filters.search}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition-colors duration-150 ${
+                !filters.status && !filters.priority && !filters.search
+                  ? 'bg-[var(--gold)] font-semibold text-[#3a2a08] shadow-[0_8px_18px_-10px_rgba(231,181,73,0.95)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]'
+              } ${FOCUS_RING}`}
+            >
+              <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Dashboard
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                applyQuickFilter({ status: 'submitted' })
+                setSidebarOpen(false)
+              }}
+              aria-pressed={filters.status === 'submitted'}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition-colors duration-150 ${
+                filters.status === 'submitted'
+                  ? 'bg-[var(--gold)] font-semibold text-[#3a2a08] shadow-[0_8px_18px_-10px_rgba(231,181,73,0.95)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]'
+              } ${FOCUS_RING}`}
+            >
+              <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Suggestions
+              {stats.pending > 0 && (
+                <span className={`ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-bold ${filters.status === 'submitted' ? 'bg-[#3a2a08]/15 text-[#3a2a08]' : 'bg-[var(--gold-soft)] text-[var(--gold-ink)]'}`}>
+                  {stats.pending}
+                </span>
+              )}
+            </button>
+          </nav>
+
+          <p className="px-3 pb-2 pt-5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+            Settings
+          </p>
+          <nav className="space-y-1">
             <button
               type="button"
               onClick={() => {
@@ -1502,25 +1451,24 @@ export default function AdminDashboard() {
                 setShowCategories(true)
                 setSidebarOpen(false)
               }}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
             >
-              <Tag className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Manage Categories
+              <Tag className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+              Categories
             </button>
-            <Link
-              to="/"
-              onClick={() => setSidebarOpen(false)}
-              className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
-            >
-              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Back to Site
-            </Link>
-          </div>
-
-          <p className="px-3 pb-2 pt-5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            Actions
-          </p>
-          <div className="space-y-1">
+            {role === 'superadmin' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAdmins(true)
+                  setSidebarOpen(false)
+                }}
+                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
+              >
+                <Users className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                Admins
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -1528,15 +1476,25 @@ export default function AdminDashboard() {
                 setSidebarOpen(false)
               }}
               aria-pressed={showFilters}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition ${FOCUS_RING} ${
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition-colors duration-150 ${
                 showFilters
-                  ? 'bg-[var(--primary)] text-[var(--solid-ink)]'
-                  : 'text-[var(--text-primary)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]'
-              }`}
+                  ? 'bg-[var(--surface-muted)] font-semibold text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]'
+              } ${FOCUS_RING}`}
             >
-              <Filter className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Filter className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
               Filters
-              {showFilters && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[var(--solid-ink)]" aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                exportToCSV()
+                setSidebarOpen(false)
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
+            >
+              <Download className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+              Export CSV
             </button>
             <button
               type="button"
@@ -1545,167 +1503,191 @@ export default function AdminDashboard() {
                 setSidebarOpen(false)
               }}
               aria-pressed={darkMode}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
             >
-              {darkMode ? (
-                <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              )}
-              {darkMode ? 'Light Mode' : 'Dark Mode'}
+              {darkMode ? <Sun className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" /> : <Moon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />}
+              {darkMode ? 'Light mode' : 'Dark mode'}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                exportToCSV()
-                setSidebarOpen(false)
-              }}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
+            <Link
+              to="/"
+              onClick={() => setSidebarOpen(false)}
+              className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
             >
-              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Export CSV
-            </button>
-            {selectedSuggestion && (
-              <button
-                type="button"
-                onClick={() => {
-                  closeSuggestion()
-                  setSidebarOpen(false)
-                }}
-                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
-              >
-                <X className="h-4 w-4 shrink-0" aria-hidden="true" />
-                Clear Selection
-              </button>
-            )}
-          </div>
+              <ArrowLeft className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+              Back to site
+            </Link>
+          </nav>
         </div>
 
-        <div className="border-t border-[var(--border-strong)] p-3">
+        <div className="border-t border-[var(--border-light)] p-3">
           {user?.email && (
-            <div className="mb-2 flex items-center gap-2.5 neu-inset-sm px-3 py-2.5">
+            <div className="mb-2 flex items-center gap-2.5 rounded-xl bg-[var(--surface-muted)] px-3 py-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[11px] font-bold text-[var(--accent-ink)]">
                 {(user.email as string).charAt(0).toUpperCase()}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-xs text-[var(--text-primary)]">{user.email}</span>
-                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--accent-ink)]">{role || 'admin'}</span>
+                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--gold-ink)]">{role || 'admin'}</span>
               </span>
             </div>
           )}
           <button
             type="button"
             onClick={handleSignOut}
-            className={`btn btn-ghost w-full justify-start text-[var(--danger-ink)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] ${FOCUS_RING}`}
+            className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] ${FOCUS_RING}`}
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
-            Sign Out
+            Sign out
           </button>
         </div>
       </aside>
 
-      <div className={`min-w-0 lg:flex lg:h-screen lg:flex-col lg:overflow-hidden ${sidebarCollapsed ? 'lg:pl-0' : 'lg:pl-[248px]'}`}>
-        {sidebarCollapsed && (
-          <div className="fixed left-3 top-3 z-30 hidden items-center gap-2 lg:flex">
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed(false)}
-              aria-label="Show navigation"
-              aria-expanded={false}
-              className={`flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-light)] bg-[var(--surface)] text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] ${FOCUS_RING}`}
-            >
-              <Menu className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        )}
-        <div className="fixed right-3 top-3 z-30 hidden lg:block">
-          <NotificationBell />
-        </div>
-        <div className="neu-nav flex h-16 items-center gap-3 px-3 sm:px-5 lg:hidden">
+      <div className={`min-w-0 lg:flex lg:h-screen lg:flex-col lg:overflow-hidden ${sidebarCollapsed ? 'lg:pl-0' : 'lg:pl-[260px]'}`}>
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-[var(--border-light)] bg-[var(--page-bg)] px-3 sm:gap-3 sm:px-5">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
             aria-label="Open navigation"
-            className={`btn btn-ghost p-2 ${FOCUS_RING}`}
+            className={`rounded-lg p-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] lg:hidden ${FOCUS_RING}`}
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
-          <span className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)]">
-            Request Workspace
-          </span>
-          <div className="ml-auto">
-            <NotificationBell />
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(false)}
+              aria-label="Show navigation"
+              className={`hidden rounded-lg p-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] lg:flex ${FOCUS_RING}`}
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
+          <div className="relative w-full max-w-md">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
+            <input
+              type="search"
+              value={filters.search}
+              onChange={(event) => setFilters({ ...filters, search: event.target.value })}
+              onKeyDown={(event) => event.key === 'Enter' && applyWorkspaceFilters()}
+              placeholder="Search suggestions..."
+              aria-label="Search suggestions"
+              className="h-10 w-full rounded-xl border border-[var(--border-light)] bg-[var(--surface)] pl-10 pr-4 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)] focus:outline-none"
+            />
           </div>
-        </div>
+          <div className="ml-auto flex items-center gap-2 sm:gap-3">
+            <NotificationBell />
+            <div className="hidden items-center gap-2.5 border-l border-[var(--border-light)] pl-3 sm:flex">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[12px] font-bold text-[var(--accent-ink)]">
+                {user?.email ? (user.email as string).charAt(0).toUpperCase() : 'A'}
+              </span>
+              <span className="min-w-0">
+                <span className="block max-w-[160px] truncate text-[12.5px] font-semibold leading-tight text-[var(--text-primary)]">
+                  {user?.email ? (user.email as string).split('@')[0] : 'Admin'}
+                </span>
+                <span className="block max-w-[160px] truncate text-[10.5px] leading-tight text-[var(--text-muted)]">{user?.email || ''}</span>
+              </span>
+            </div>
+          </div>
+        </header>
 
-        <main id="main-content" className={`page page--dashboard mx-auto flex w-full min-w-0 flex-col px-3 py-4 sm:px-4 sm:py-5 lg:min-h-0 lg:flex-1 ${sidebarCollapsed ? 'lg:pl-14' : ''}`}>
-          <div className="ql-workspace lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-            <header className="ql-header shrink-0">
-              <p className="ql-kicker">Management workspace</p>
-              <h1 className="ql-title">Request Workspace</h1>
-              <p className="ql-support">Review and respond to suggestions with the full context in one place.</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <span className="ql-chip">{suggestions.length} in queue</span>
-                <span className="ql-chip">{stats.pending} pending review</span>
-              </div>
-            </header>
+        <main id="main-content" className="page mx-auto flex w-full min-w-0 max-w-none flex-col px-3 py-4 sm:px-5 sm:py-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          <div className="lg:flex lg:min-h-0 lg:flex-col">
 
-            <div className="ql-kpis mb-3 grid shrink-0 grid-cols-2 lg:grid-cols-4">
+            <div className="mb-4 grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <button
                 type="button"
                 onClick={() => applyQuickFilter({})}
                 aria-pressed={activeStat.total}
-                className={statCardClass('total', activeStat.total)}
+                className={`group relative overflow-hidden rounded-2xl bg-[var(--primary)] p-5 text-left text-white transition-shadow hover:shadow-[var(--shadow-card)] ${activeStat.total ? 'ring-2 ring-[var(--gold)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
               >
-                <span className="ql-icon">
-                  <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span className="min-w-0">
-                  <span className="ql-kpi__label">Total</span>
-                  <span className="ql-kpi__value">{stats.total}</span>
-                </span>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[13px] font-medium text-white/80">Total Suggestions</span>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white">
+                    <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <p className="mt-2 text-center text-4xl font-bold tracking-tight tabular-nums">{stats.total}</p>
+                <div className="mt-4">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/20">
+                    <div className="h-full rounded-full bg-[var(--gold)]" style={{ width: '100%' }} />
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium text-white/70">
+                    <span>0%</span>
+                    <span>100%</span>
+                  </div>
+                </div>
               </button>
+
               <button
                 type="button"
-                onClick={() => applyQuickFilter({ status: 'pending' })}
+                onClick={() => applyQuickFilter({ status: 'submitted' })}
                 aria-pressed={activeStat.pending}
-                className={statCardClass('pending', activeStat.pending)}
+                className={`group relative overflow-hidden rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] p-5 text-left text-[var(--text-primary)] transition-shadow hover:shadow-[var(--shadow-card)] ${activeStat.pending ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
               >
-                <span className="ql-icon">
-                  <Clock className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span className="min-w-0">
-                  <span className="ql-kpi__label">Pending Review</span>
-                  <span className="ql-kpi__value">{stats.pending}</span>
-                </span>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[13px] font-medium text-[var(--text-secondary)]">Pending Review</span>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--primary)]">
+                    <Clock className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <p className="mt-2 text-center text-4xl font-bold tracking-tight tabular-nums">{stats.pending}</p>
+                <div className="mt-4">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                    <div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${stats.total ? Math.round((stats.pending / stats.total) * 100) : 0}%` }} />
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium text-[var(--text-muted)]">
+                    <span>0%</span>
+                    <span>{stats.total ? Math.round((stats.pending / stats.total) * 100) : 0}%</span>
+                  </div>
+                </div>
               </button>
+
               <button
                 type="button"
-                onClick={() => applyQuickFilter({ status: 'active' })}
-                aria-pressed={activeStat.progress}
-                className={statCardClass('progress', activeStat.progress)}
+                onClick={() => applyQuickFilter({ status: 'under_review' })}
+                aria-pressed={activeStat.review}
+                className={`group relative overflow-hidden rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] p-5 text-left text-[var(--text-primary)] transition-shadow hover:shadow-[var(--shadow-card)] ${activeStat.review ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
               >
-                <span className="ql-icon">
-                  <Activity className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span className="min-w-0">
-                  <span className="ql-kpi__label">Accepted / In Progress</span>
-                  <span className="ql-kpi__value">{stats.accepted}</span>
-                </span>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[13px] font-medium text-[var(--text-secondary)]">Under Review</span>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--primary)]">
+                    <Activity className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <p className="mt-2 text-center text-4xl font-bold tracking-tight tabular-nums">{stats.review}</p>
+                <div className="mt-4">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                    <div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${stats.total ? Math.round((stats.review / stats.total) * 100) : 0}%` }} />
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium text-[var(--text-muted)]">
+                    <span>0%</span>
+                    <span>{stats.total ? Math.round((stats.review / stats.total) * 100) : 0}%</span>
+                  </div>
+                </div>
               </button>
+
               <button
                 type="button"
-                onClick={() => applyQuickFilter({ priority: 'true' })}
-                aria-pressed={activeStat.priority}
-                className={statCardClass('priority', activeStat.priority)}
+                onClick={() => applyQuickFilter({ status: 'responded' })}
+                aria-pressed={activeStat.responded}
+                className={`group relative overflow-hidden rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] p-5 text-left text-[var(--text-primary)] transition-shadow hover:shadow-[var(--shadow-card)] ${activeStat.responded ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
               >
-                <span className="ql-icon">
-                  <Star className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span className="min-w-0">
-                  <span className="ql-kpi__label">High Priority</span>
-                  <span className="ql-kpi__value">{stats.priority}</span>
-                </span>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[13px] font-medium text-[var(--text-secondary)]">Responded / Closed</span>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--primary)]">
+                    <CheckCircle className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <p className="mt-2 text-center text-4xl font-bold tracking-tight tabular-nums">{stats.responded}</p>
+                <div className="mt-4">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                    <div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${stats.total ? Math.round((stats.responded / stats.total) * 100) : 0}%` }} />
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium text-[var(--text-muted)]">
+                    <span>0%</span>
+                    <span>{stats.total ? Math.round((stats.responded / stats.total) * 100) : 0}%</span>
+                  </div>
+                </div>
               </button>
             </div>
 
@@ -1731,336 +1713,248 @@ export default function AdminDashboard() {
           </div>
           </div>
 
-          {showDetailModal && selectedSuggestion && (
-            <div
-              className="modal-backdrop"
-              onClick={(event) => {
-                if (event.target === event.currentTarget) closeSuggestion()
-              }}
-            >
+          {showDetailModal && selectedSuggestion && (() => {
+            const s = selectedSuggestion
+            const desc = s.description || ''
+            const paragraphs = desc.split(/\n\s*\n+/).map((p) => p.trim()).filter(Boolean)
+            const paraCount = Math.max(1, paragraphs.length)
+            const isLongDesc = paraCount >= 2 || desc.length > 220 || (desc.match(/\n/g) || []).length >= 3
+            const isHugeDesc = desc.length > 1000 || paraCount >= 5
+            const isClosed = Boolean(s.closed_at)
+            const statusPillTone =
+              s.status === 'rejected'
+                ? 'border-[var(--status-rejected-border)] bg-[var(--status-rejected-bg)] text-[var(--status-rejected-ink)]'
+                : s.status === 'submitted'
+                  ? 'border-[var(--status-review-border)] bg-[var(--status-review-bg)] text-[var(--status-review-ink)]'
+                  : 'border-[var(--status-accepted-border)] bg-[var(--status-accepted-bg)] text-[var(--status-accepted-ink)]'
+            const closeDesc = () => {
+              setDescExpanded(false)
+              requestAnimationFrame(() => descToggleRef.current?.focus())
+            }
+            return (
               <div
-                className="modal-panel detail-modal w-full max-w-[1240px]"
-                style={{ height: 'min(940px, calc(100vh - 24px))' }}
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="suggestion-detail-title"
+                className="modal-backdrop bg-[rgba(246,244,238,0.55)]"
+                onClick={(event) => {
+                  if (event.target === event.currentTarget) closeSuggestion()
+                }}
               >
-                <div className="flex shrink-0 items-start justify-between gap-3 px-4 py-3 sm:px-5">
-                  <div className="min-w-0">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]"><MessageSquare className="h-3 w-3" aria-hidden="true" />Suggestion Details</span>
-                    <h2 id="suggestion-detail-title" className="mt-1.5 break-words text-xl font-bold tracking-tight text-[var(--text-primary)] [overflow-wrap:anywhere]">
-                      {selectedSuggestion.title}
-                    </h2>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center rounded-full border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-primary)]">#{selectedSuggestion.reference_number}</span>
-                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${(RESPOND_STATUSES as readonly string[]).includes(selectedSuggestion.status) ? STATUS_BUTTON_TONES[selectedSuggestion.status as (typeof RESPOND_STATUSES)[number]].solid : STATUS_COLORS[selectedSuggestion.status]}`}>
-                        {getStatusIcon(selectedSuggestion.status)}
-                        <span>{STATUS_LABELS[selectedSuggestion.status]}</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)]"><LayoutGrid className="h-3 w-3" aria-hidden="true" />{categoryLabels[selectedSuggestion.category] || 'Other'}</span>
-                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${selectedSuggestion.priority ? 'bg-[var(--primary)] text-[var(--solid-ink)]' : 'border border-[var(--border-light)] bg-[var(--surface-muted)] text-[var(--text-secondary)]'}`}>
-                        <Star className={`h-3 w-3 ${selectedSuggestion.priority ? 'fill-current' : ''}`} aria-hidden="true" />
-                        {selectedSuggestion.priority ? 'High Priority' : 'Normal Priority'}
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={closeSuggestion}
-                    aria-label="Close suggestion details"
-                    className={`neu-icon-btn ${FOCUS_RING}`}
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-
-                <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4 lg:overflow-hidden">
-                  <div className="flex flex-col gap-3 lg:h-full lg:min-h-0">
-                  <div className="ql-card ql-card--base shrink-0 overflow-hidden">
-                    <div className="grid grid-cols-1 divide-y divide-[var(--border-light)] sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
-                      <div className="flex items-center gap-2.5 px-3 py-2.5">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border-light)] bg-[var(--primary-soft)] text-[var(--accent-ink)]"><UserRound className="h-4 w-4" aria-hidden="true" /></span>
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-[var(--text-secondary)]">Submitted by</p>
-                          <p className="mt-0.5 truncate text-xs font-semibold text-[var(--text-primary)]">{selectedSuggestion.anonymous ? 'Anonymous' : (selectedSuggestion.submitter_name || 'Named staff')}</p>
+                <div
+                  className="modal-panel detail-modal w-full max-w-[980px] !bg-[var(--surface)]"
+                  style={{ height: 'min(94vh, 920px)', borderRadius: 28 }}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="suggestion-detail-title"
+                >
+                  <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-8 sm:py-7">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-3.5">
+                        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#F1ECDF] text-[var(--primary)]">
+                          <Lightbulb className="h-6 w-6" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 pt-0.5">
+                          <p className="text-[12.5px] font-semibold text-[var(--primary)]">
+                            Suggestion Review <span className="font-normal text-[var(--text-muted)]">• {s.reference_number}</span>
+                          </p>
+                          <h2 id="suggestion-detail-title" className="mt-0.5 break-words text-[22px] font-bold leading-tight tracking-tight text-[var(--text-primary)] [overflow-wrap:anywhere]">
+                            {s.title}
+                          </h2>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2.5 px-3 py-2.5">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border-light)] bg-[var(--primary-soft)] text-[var(--accent-ink)]"><Users className="h-4 w-4" aria-hidden="true" /></span>
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-[var(--text-secondary)]">Assigned to</p>
-                          <p className="mt-0.5 truncate text-xs font-semibold text-[var(--text-primary)]">{getAssigneeName(selectedSuggestion.assigned_to)}</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2.5 px-3 py-2.5">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border-light)] bg-[var(--primary-soft)] text-[var(--accent-ink)]"><CalendarDays className="h-4 w-4" aria-hidden="true" /></span>
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-[var(--text-secondary)]">Submitted</p>
-                          <p className="mt-0.5 text-xs font-semibold text-[var(--text-primary)]">{formatDate(selectedSuggestion.created_at)}</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2.5 px-3 py-2.5">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border-light)] bg-[var(--primary-soft)] text-[var(--accent-ink)]"><RefreshCw className="h-4 w-4" aria-hidden="true" /></span>
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium text-[var(--text-secondary)]">Last updated</p>
-                          <p className="mt-0.5 text-xs font-semibold text-[var(--text-primary)]">{formatWorkspaceTime(selectedSuggestion.updated_at || selectedSuggestion.created_at)}</p>
-                        </div>
+                      <div className="flex shrink-0 items-center gap-2 pt-0.5">
+                        <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-semibold ${statusPillTone}`}>
+                          <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+                          {STATUS_LABELS[s.status]}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={closeSuggestion}
+                          aria-label="Close suggestion details"
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
+                        >
+                          <X className="h-5 w-5" aria-hidden="true" />
+                        </button>
                       </div>
                     </div>
-                  </div>
 
-                  {(() => {
-                    const desc = selectedSuggestion.description || ''
-                    const paragraphs = desc.split(/\n\s*\n+/).map((p) => p.trim()).filter(Boolean)
-                    const paraCount = Math.max(1, paragraphs.length)
-                    const isLongDesc = paraCount >= 2 || desc.length > 220 || (desc.match(/\n/g) || []).length >= 3
-                    const closeDesc = () => {
-                      setDescExpanded(false)
-                      requestAnimationFrame(() => descToggleRef.current?.focus())
-                    }
-                    return (
-                      <div className="relative flex flex-col gap-3 lg:min-h-0 lg:flex-1">
-                        <div className="ql-card ql-card--base relative shrink-0 overflow-hidden p-3 sm:p-4">
-                          <div className="flex items-start gap-2.5">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border-light)] bg-[var(--primary-soft)] text-[var(--accent-ink)]"><FileText className="h-4 w-4" aria-hidden="true" /></span>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between gap-3">
-                                <p className="text-sm font-bold text-[var(--text-primary)]">Suggestion Description</p>
-                                {isLongDesc && (
-                                  <button
-                                    ref={descToggleRef}
-                                    type="button"
-                                    aria-expanded={descExpanded}
-                                    aria-controls={`desc-content-${selectedSuggestion.id}`}
-                                    onClick={() => { if (descExpanded) closeDesc(); else setDescExpanded(true) }}
-                                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] ${FOCUS_RING}`}
-                                  >
-                                    {descExpanded ? 'Collapse' : 'Expand'}
-                                    {descExpanded ? <ChevronUp className="h-3 w-3" aria-hidden="true" /> : <ChevronDown className="h-3 w-3" aria-hidden="true" />}
-                                  </button>
-                                )}
-                              </div>
-                              <div id={`desc-content-${selectedSuggestion.id}`} className="relative mt-2">
-                                <p
-                                  className="whitespace-pre-wrap break-words text-[13px] leading-5 text-[var(--text-primary)] [overflow-wrap:anywhere]"
-                                  style={isLongDesc ? { display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' } : undefined}
-                                >
-                                  {desc}
-                                </p>
-                                {isLongDesc && !descExpanded && (
-                                  <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-8" style={{ background: 'linear-gradient(to bottom, rgba(255,251,245,0), var(--surface))' }} />
-                                )}
-                              </div>
-                              {isLongDesc && !descExpanded && (
-                                <div className="mt-2 flex justify-center">
-                                  <button
-                                    type="button"
-                                    onClick={() => setDescExpanded(true)}
-                                    className={`inline-flex items-center gap-1 rounded-full border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] ${FOCUS_RING}`}
-                                  >
-                                    Read more ({paraCount} paragraph{paraCount === 1 ? '' : 's'})
-                                    <ChevronDown className="h-3 w-3" aria-hidden="true" />
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                          {selectedSuggestion.resolution_summary && (
-                            <div className="mt-3 border-t border-[var(--border-light)] pt-3 pl-[42px]">
-                              <p className="form-label">Resolution summary</p>
-                              <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--text-secondary)] [overflow-wrap:anywhere]">{selectedSuggestion.resolution_summary}</p>
-                            </div>
-                          )}
+                    <div className="mt-5 grid grid-cols-2 gap-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] px-1 py-4 sm:grid-cols-[1fr_1fr_1.45fr_1fr] sm:divide-x sm:divide-[var(--border-subtle)]">
+                      <div className="flex items-start gap-2.5 px-4">
+                        <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                        <div className="min-w-0">
+                          <p className="text-[10.5px] text-[var(--text-muted)]">Submitted by</p>
+                          <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                            {s.anonymous ? 'Anonymous' : (s.submitter_name || 'Named staff')}
+                          </p>
                         </div>
-
-                        <div className="grid gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,2.05fr)_minmax(320px,1fr)] lg:items-stretch lg:overflow-hidden">
-                          <div className="ql-card ql-card--base flex min-h-[240px] min-w-0 flex-col overflow-hidden lg:min-h-0">
-                            <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border-light)] px-3 py-2.5 sm:px-4">
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border-light)] bg-[var(--primary-soft)] text-[var(--accent-ink)]"><MessageSquare className="h-4 w-4" aria-hidden="true" /></span>
-                              <div className="min-w-0">
-                                <p className="text-sm font-bold text-[var(--text-primary)]">Conversation History</p>
-                                <p className="text-[10px] text-[var(--text-secondary)]">All communication in chronological order</p>
-                              </div>
-                            </div>
-                            {renderConversation(selectedSuggestion, 'modal', false, { showHeader: false, className: 'min-h-0 flex-1 border-0 rounded-none shadow-none' })}
-                          </div>
-
-                          <div className="ql-card ql-card--base flex min-w-0 flex-col p-3 sm:p-4 lg:min-h-0">
-                            <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border-light)] pb-2.5">
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border-light)] bg-[var(--primary-soft)] text-[var(--accent-ink)]"><Settings className="h-4 w-4" aria-hidden="true" /></span>
-                              <p className="text-sm font-bold text-[var(--text-primary)]">Management Controls</p>
-                            </div>
-
-                            <div className="mt-2.5 space-y-3">
-                              <div>
-                                <label htmlFor="modal-assignee" className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
-                                  <UserRound className="h-3.5 w-3.5 text-[var(--accent-ink)]" aria-hidden="true" />
-                                  Assigned Manager
-                                </label>
-                                <select
-                                  id="modal-assignee"
-                                  value={selectedSuggestion.assigned_to || ''}
-                                  onChange={(e) => assignSuggestion(e.target.value || null)}
-                                  disabled={updating || !canChangeAssignee}
-                                  className="form-input mt-1.5 py-1.5 text-xs disabled:bg-[var(--surface-muted)]"
-                                >
-                                  <option value="">Unassigned</option>
-                                  {admins.map(admin => (
-                                    <option key={admin.user_id} value={admin.user_id}>
-                                      {admin.display_name || 'Unnamed admin'}{admin.role === 'superadmin' ? ' (Superadmin)' : ''}
-                                    </option>
-                                  ))}
-                                </select>
-                                {!canChangeAssignee && (
-                                  <p className="mt-1 text-[10px] text-[var(--text-secondary)]">Only a superadmin can assign tasks.</p>
-                                )}
-                              </div>
-
-                              <div>
-                                <label htmlFor="modal-priority" className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
-                                  <Star className="h-3.5 w-3.5 text-[var(--accent-ink)]" aria-hidden="true" />
-                                  Priority
-                                </label>
-                                <div className="relative mt-1.5">
-                                  <Star className={`pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${selectedSuggestion.priority ? 'fill-current text-[var(--status-review-ink)]' : 'text-[var(--text-muted)]'}`} aria-hidden="true" />
-                                  <select
-                                    id="modal-priority"
-                                    value={selectedSuggestion.priority ? 'high' : 'normal'}
-                                    onChange={(e) => {
-                                      const next = e.target.value === 'high'
-                                      if (next !== selectedSuggestion.priority) {
-                                        void updateSuggestion(selectedSuggestion.id, { priority: next }, next ? 'Marked as high priority.' : 'Priority flag removed.')
-                                      }
-                                    }}
-                                    disabled={updating}
-                                    className={`form-input py-1.5 pl-8 text-xs disabled:bg-[var(--surface-muted)] ${selectedSuggestion.priority ? 'border-[var(--status-review-border)] bg-[var(--warning-soft)] font-semibold text-[var(--status-review-ink)]' : ''}`}
-                                  >
-                                    <option value="normal">Normal Priority</option>
-                                    <option value="high">High Priority</option>
-                                  </select>
-                                </div>
-                              </div>
-
-                              <div className="border-t border-[var(--border-light)] pt-3">
-                                <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
-                                  <CheckCircle className="h-3.5 w-3.5 text-[var(--accent-ink)]" aria-hidden="true" />
-                                  Decision / Status
-                                </p>
-                                {selectedSuggestion.closed_at ? (
-                                  <div className="mt-1.5 space-y-2">
-                                    <p className="rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-[10px] text-[var(--text-secondary)]">
-                                      This suggestion is closed. Status and replies are read-only.
-                                    </p>
-                                    <button
-                                      type="button"
-                                      onClick={() => void reopenSuggestion()}
-                                      disabled={updating}
-                                      className={`btn btn-ghost w-full px-3 py-1.5 text-[10px] ${FOCUS_RING}`}
-                                    >
-                                      <Activity className="h-3.5 w-3.5" aria-hidden="true" />
-                                      {updating ? 'Reopening...' : 'Reopen Suggestion'}
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <>
-                                    <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                                      {RESPOND_STATUSES.map((key) => {
-                                        const tone = STATUS_BUTTON_TONES[key]
-                                        const isActive = (pendingStatus || selectedSuggestion.status) === key
-                                        return (
-                                          <button
-                                            key={key}
-                                            type="button"
-                                            onClick={() => setPendingStatus(pendingStatus === key ? '' : key)}
-                                            disabled={updating}
-                                            aria-pressed={isActive}
-                                            aria-label={`Set status to ${STATUS_LABELS[key]}`}
-                                            className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-[background-color,border-color,color] duration-150 disabled:opacity-50 ${FOCUS_RING} ${isActive ? tone.solid : tone.soft}`}
-                                          >
-                                            <span className={`h-2 w-2 rounded-full border-2 ${isActive ? 'border-[var(--solid-ink)] bg-[var(--solid-ink)]' : 'border-current bg-transparent'}`} aria-hidden="true" />
-                                            {STATUS_LABELS[key]}
-                                          </button>
-                                        )
-                                      })}
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => submitResponse()}
-                                      disabled={updating || !pendingStatus || ((pendingStatus === 'accepted' || pendingStatus === 'rejected') && !responseText.trim())}
-                                      className={`btn btn-primary mt-2.5 w-full justify-center py-2 text-xs disabled:opacity-50 ${FOCUS_RING}`}
-                                    >
-                                      <CheckCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                                      {updating ? 'Saving...' : pendingStatus ? CONFIRM_LABELS[pendingStatus as (typeof RESPOND_STATUSES)[number]] : 'Confirm Status'}
-                                    </button>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          </div>
+                      </div>
+                      <div className="flex items-start gap-2.5 px-4">
+                        <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                        <div className="min-w-0">
+                          <p className="text-[10.5px] text-[var(--text-muted)]">Submitted on</p>
+                          <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{formatDate(s.created_at)}</p>
                         </div>
+                      </div>
+                      <div className="flex items-start gap-2.5 px-4">
+                        <LayoutGrid className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                        <div className="min-w-0">
+                          <p className="text-[10.5px] text-[var(--text-muted)]">Category</p>
+                          <p className="whitespace-nowrap text-[13px] font-semibold text-[var(--text-primary)]">{categoryLabels[s.category] || 'Other'}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-2.5 px-4">
+                        <Star className={`mt-0.5 h-4 w-4 shrink-0 ${s.priority ? 'fill-[var(--gold)] text-[var(--gold)]' : 'text-[var(--text-muted)]'}`} aria-hidden="true" />
+                        <div className="min-w-0">
+                          <p className="text-[10.5px] text-[var(--text-muted)]">Priority</p>
+                          <span
+                            className={`mt-0.5 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${s.priority ? 'bg-[var(--gold-soft)] text-[var(--gold-ink)]' : 'bg-[var(--surface-muted)] text-[var(--text-secondary)]'}`}
+                          >
+                            {s.priority ? 'High' : 'Normal'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
 
-                        {descExpanded && isLongDesc && (
-                          <div className="absolute inset-0 z-20">
-                            <div
-                              className="absolute inset-0 rounded-[14px] bg-[rgba(28,42,40,0.04)]"
-                              onMouseDown={(e) => { descBackdropMouseDown.current = e.target === e.currentTarget }}
-                              onClick={(e) => { if (descBackdropMouseDown.current && e.target === e.currentTarget) closeDesc(); descBackdropMouseDown.current = false }}
-                            />
-                            <div
-                              id={`desc-popover-${selectedSuggestion.id}`}
-                              role="dialog"
-                              aria-label="Full suggestion description"
-                              className="absolute inset-x-0 top-0 z-10 flex flex-col overflow-hidden rounded-[14px] border border-[var(--border-strong)] bg-[var(--surface)] shadow-[0_22px_50px_rgba(28,42,40,0.22)]"
+                    <div className="mt-5">
+                      <div className="mb-2 flex items-center justify-between gap-3">
+                        <h3 className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-primary)]">
+                          <FileText className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                          Full Suggestion Description
+                        </h3>
+                      </div>
+                      <div
+                        id={`desc-content-${s.id}`}
+                        className={`rounded-2xl bg-[var(--surface-muted)] px-4 py-3.5 ${descExpanded && isHugeDesc ? 'chat-scroll max-h-[40vh] overflow-y-auto' : ''}`}
+                      >
+                        <p
+                          className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--text-secondary)] [overflow-wrap:anywhere]"
+                          style={isLongDesc && !descExpanded ? { display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflow: 'hidden' } : undefined}
+                        >
+                          {desc || 'No description provided.'}
+                        </p>
+                        {isLongDesc && (
+                          <div className="mt-2 flex justify-end">
+                            <button
+                              ref={descExpanded ? descCloseRef : descToggleRef}
+                              type="button"
+                              aria-expanded={descExpanded}
+                              aria-controls={`desc-content-${s.id}`}
+                              onClick={() => { if (descExpanded) closeDesc(); else setDescExpanded(true) }}
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1 py-0.5 text-[11.5px] font-semibold text-[var(--primary)] transition-colors hover:underline ${FOCUS_RING}`}
                             >
-                              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-light)] px-3 py-2.5 sm:px-4">
-                                <div className="flex min-w-0 items-center gap-2">
-                                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border-light)] bg-[var(--primary-soft)] text-[var(--accent-ink)]"><FileText className="h-4 w-4" aria-hidden="true" /></span>
-                                  <p className="text-sm font-bold text-[var(--text-primary)]">Suggestion Description</p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={closeDesc}
-                                    className={`inline-flex items-center gap-1 rounded-full border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] ${FOCUS_RING}`}
-                                  >
-                                    Show less <ChevronUp className="h-3 w-3" aria-hidden="true" />
-                                  </button>
-                                  <span className="text-[10px] text-[var(--text-muted)]">or</span>
-                                  <button
-                                    ref={descCloseRef}
-                                    type="button"
-                                    onClick={closeDesc}
-                                    className={`inline-flex items-center gap-1 rounded-full border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] ${FOCUS_RING}`}
-                                  >
-                                    Close <X className="h-3 w-3" aria-hidden="true" />
-                                  </button>
-                                </div>
-                              </div>
-                              <div className="overflow-x-hidden px-4 py-3 sm:px-5 sm:py-4">
-                                <div className="mx-auto min-w-0 max-w-[72ch] space-y-3 break-words text-[13px] leading-6 text-[var(--text-primary)] [overflow-wrap:anywhere]">
-                                  {paragraphs.map((p, i) => (<p key={i} className="whitespace-pre-wrap">{p}</p>))}
-                                </div>
-                              </div>
-                              <div className="flex shrink-0 justify-center border-t border-[var(--border-light)] px-4 py-2.5">
-                                <button
-                                  type="button"
-                                  onClick={closeDesc}
-                                  className={`inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-ink)] hover:underline ${FOCUS_RING}`}
-                                >
-                                  Show less <ChevronUp className="h-3 w-3" aria-hidden="true" />
-                                </button>
-                              </div>
-                            </div>
+                              {descExpanded ? 'Show less' : 'Read more'}
+                              {descExpanded ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
+                            </button>
                           </div>
                         )}
                       </div>
-                    )
-                  })()}
+                      {s.resolution_summary && (
+                        <div className="mt-2 rounded-2xl border border-[var(--border-subtle)] px-4 py-3">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Resolution summary</p>
+                          <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-[var(--text-secondary)] [overflow-wrap:anywhere]">{s.resolution_summary}</p>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-5 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
+                      <div className="min-w-0 space-y-5">
+                        <div>
+                          <div className="mb-2 flex items-center justify-between gap-3">
+                            <h3 className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-primary)]">
+                              <MessageSquare className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                              Conversation History
+                            </h3>
+                            {responses.length > 3 && (
+                              <button
+                                type="button"
+                                onClick={() => setConversationExpanded((value) => !value)}
+                                aria-expanded={conversationExpanded}
+                                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-light)] bg-[var(--surface)] px-3 py-1 text-[11px] font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] ${FOCUS_RING}`}
+                              >
+                                {conversationExpanded ? 'Show recent' : 'View all'}
+                                <ListFilter className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                          {renderConversationList(s)}
+                        </div>
+
+                        <div>
+                          <h3 className="mb-2 flex items-center gap-2 text-[14px] font-bold text-[var(--text-primary)]">
+                            <Pencil className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                            Your Response
+                          </h3>
+                          {isClosed ? (
+                            <p className="rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] px-3.5 py-2.5 text-[11.5px] text-[var(--text-secondary)]">
+                              This conversation is closed and read-only.
+                            </p>
+                          ) : (
+                            renderComposer('modal')
+                          )}
+                        </div>
+                      </div>
+
+                      <section className="min-w-0 self-start rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] px-4 py-3.5 shadow-[var(--shadow-soft)]">
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-[var(--primary)]">
+                            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
+                          <h3 className="text-[12.5px] font-bold text-[var(--text-primary)]">Management Actions</h3>
+                        </div>
+                        <p className="mt-1 text-[10px] leading-snug text-[var(--text-muted)]">Changes are saved through the existing workflow.</p>
+
+                        <div className="mt-3 space-y-2.5">
+                          <div>
+                            <label htmlFor="modal-assignee" className="text-[10.5px] font-semibold text-[var(--text-secondary)]">Assigned manager</label>
+                            <select
+                              id="modal-assignee"
+                              value={s.assigned_to || ''}
+                              onChange={(e) => void updateSuggestion(s.id, { assigned_to: e.target.value || null }, e.target.value ? 'Suggestion reassigned.' : 'Assignment cleared.')}
+                              disabled={updating || !canChangeAssignee}
+                              className="mt-1 w-full rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-2 text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:bg-[var(--surface)] focus:outline-none disabled:opacity-60"
+                            >
+                              <option value="">Unassigned</option>
+                              {admins.map(admin => (
+                                <option key={admin.user_id} value={admin.user_id}>
+                                  {admin.display_name || 'Unnamed admin'}{admin.role === 'superadmin' ? ' (Superadmin)' : ''}
+                                </option>
+                              ))}
+                            </select>
+                            {!canChangeAssignee && (
+                              <p className="mt-1 text-[10px] text-[var(--text-muted)]">Only a superadmin can assign tasks.</p>
+                            )}
+                          </div>
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-[10.5px] font-semibold text-[var(--text-secondary)]">Mark this as a priority</p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (updating) return
+                                  const next = !s.priority
+                                  void updateSuggestion(s.id, { priority: next }, next ? 'Marked as high priority.' : 'Priority flag removed.')
+                                }}
+                                disabled={updating}
+                                aria-pressed={s.priority}
+                                aria-label={s.priority ? 'Remove high priority' : 'Mark as high priority'}
+                                title={s.priority ? 'Remove high priority' : 'Mark as high priority'}
+                                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition disabled:opacity-60 ${s.priority ? 'border-[var(--gold)] bg-[var(--gold-soft)] text-[var(--gold-ink)]' : 'border-[var(--border-light)] bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--gold-ink)]'} ${FOCUS_RING}`}
+                              >
+                                <Star className={`h-5 w-5 ${s.priority ? 'fill-current' : ''}`} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 border-t border-[var(--border-subtle)] pt-3">
+                          <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Decision / Status</p>
+                          {renderStatusControls()}
+                        </div>
+                      </section>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          )}
+            )
+          })()}
           {showCategories && (
             <div
               className="modal-backdrop"

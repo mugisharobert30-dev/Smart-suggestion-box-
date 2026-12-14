@@ -27,5 +27,18 @@
     "tailwindcss": "^4.3.3",
     "typescript": "~7.0.2",
     "vite": "^8.3.5"
-  }
+  },
+  "description": "A simple, modern, and intelligent company suggestion box system that allows employees to submit suggestions, ideas, complaints, and feedback to improve the company's operations.",
+  "main": "index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mugisharobert30-dev/Smart-suggestion-box-.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/mugisharobert30-dev/Smart-suggestion-box-/issues"
+  },
+  "homepage": "https://github.com/mugisharobert30-dev/Smart-suggestion-box-#readme"
 }

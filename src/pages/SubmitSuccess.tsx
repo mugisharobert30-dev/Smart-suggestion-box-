@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle, Copy, ArrowRight, Search, MessageSquarePlus, 
 import { useEffect, useState } from 'react'
 import PageHeader from '../components/PageHeader'
 import { useToast } from '../components/toast-context'
+import { rememberReference } from '../lib/mySuggestions'
 
 const STORAGE_KEY = 'smart-suggestion-box:last-submission'
 
@@ -39,6 +40,7 @@ export default function SubmitSuccess() {
 
   useEffect(() => {
     if (!locationReference) return
+    rememberReference(locationReference)
     try {
       sessionStorage.setItem(
         STORAGE_KEY,

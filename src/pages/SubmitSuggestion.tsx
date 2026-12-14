@@ -6,6 +6,7 @@ import PageHeader from '../components/PageHeader'
 import { useToast } from '../components/toast-context'
 import { generateReferenceNumber } from '../utils/helpers'
 import { useCategories } from '../hooks/useCategories'
+import { rememberReference } from '../lib/mySuggestions'
 import type { SuggestionCategory } from '../types'
 
 type SuggestionFormProps = {
@@ -67,6 +68,7 @@ export function SuggestionForm({ onSubmitted, compact = false }: SuggestionFormP
 
       if (submitError) throw submitError
 
+      rememberReference(referenceNumber)
       showToast('Suggestion submitted successfully.', 'success')
       if (onSubmitted) {
         onSubmitted(referenceNumber, formData.title.trim())
