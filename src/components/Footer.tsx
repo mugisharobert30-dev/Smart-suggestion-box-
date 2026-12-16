@@ -22,6 +22,13 @@ export default function Footer() {
             </Link>
             <span className="h-3 w-px bg-[var(--border-strong)]" aria-hidden="true" />
             <Link
+              to="/recipient/login"
+              className="font-semibold text-[var(--accent-ink)] underline-offset-4 transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
+            >
+              Recipient access
+            </Link>
+            <span className="h-3 w-px bg-[var(--border-strong)]" aria-hidden="true" />
+            <Link
               to="/admin/login"
               className="inline-flex items-center gap-1 font-semibold text-[var(--accent-ink)] underline-offset-4 transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
             >

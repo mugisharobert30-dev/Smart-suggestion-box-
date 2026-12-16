@@ -7,7 +7,7 @@ export type SuggestionStatus =
   | 'in_progress'
   | 'rejected'
 
-export type UserRole = 'employee' | 'admin' | 'superadmin'
+export type UserRole = 'employee' | 'recipient' | 'admin' | 'superadmin' | 'assistant'
 
 export interface Suggestion {
   id: string
@@ -25,6 +25,8 @@ export interface Suggestion {
   assigned_to?: string | null
   assigned_at?: string | null
   assigned_by?: string | null
+  directed_to?: string[] | null
+  directed_at?: string | null
   needs_staff_reply?: boolean
   needs_management_reply?: boolean
   pending_staff_messages?: number
@@ -52,6 +54,8 @@ export interface Profile {
   user_id: string
   display_name: string | null
   role: UserRole
+  can_assign_assistant?: boolean
+  recipient_id?: string | null
   created_at: string
 }
 

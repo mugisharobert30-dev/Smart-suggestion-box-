@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
-import { isAdminRole } from '../utils/helpers'
+import { isManagementRole } from '../utils/helpers'
 import { ToastContext, type NotificationItem, type ToastTone } from './toast-context'
 
 type Toast = {
@@ -84,7 +84,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       .eq('user_id', user.id)
       .maybeSingle()
 
-    const allowed = isAdminRole(profile?.role)
+    const allowed = isManagementRole(profile?.role)
     adminRoleRef.current = { userId: user.id, allowed }
     return allowed
   }, [])

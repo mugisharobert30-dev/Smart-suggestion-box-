@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   LogOut, Filter, Search, Download, MessageSquare,
   Clock, CheckCircle, AlertCircle, XCircle, Star,
-  UserPlus, Users, Pencil, Trash2, ShieldCheck,
+  UserPlus, Users, Pencil, Trash2, ShieldCheck, Eye, EyeOff,
   ArrowLeft, Menu, X, UserRound, Send,
   Activity, Moon, Sun, Tag, CalendarDays, FileText,
   ChevronDown, ChevronUp, LayoutGrid,
@@ -11,7 +11,7 @@ import {
   Lightbulb, ListFilter, Settings
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { formatDate, isAdminRole } from '../utils/helpers'
+import { formatDate, isAdminRole, isManagementRole, isRecipientRole } from '../utils/helpers'
 import {
   STATUS_LABELS,
 } from '../types'
@@ -35,6 +35,8 @@ interface Suggestion {
   assigned_to?: string | null
   assigned_at?: string | null
   assigned_by?: string | null
+  directed_to?: string[] | null
+  directed_at?: string | null
   needs_staff_reply?: boolean
   needs_management_reply?: boolean
   pending_staff_messages?: number
@@ -49,7 +51,9 @@ interface AdminProfile {
   user_id: string
   display_name: string | null
   role: string
-  created_at: string
+  can_assign_assistant?: boolean | null
+  recipient_id?: string | null
+  created_at?: string
 }
 
 const RESPOND_STATUSES = ['under_review', 'in_progress', 'accepted', 'rejected'] as const
@@ -104,13 +108,18 @@ function slugifyCategory(label: string) {
 
 export default function AdminDashboard() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
+  const recipientPortal = location.pathname.startsWith('/recipient')
+  const loginPath = recipientPortal ? '/recipient/login' : '/admin/login'
+  const dashboardPath = recipientPortal ? '/recipient/dashboard' : '/admin/dashboard'
   const { showToast } = useToast()
   const { categories: categoryOptions, categoryLabels, refreshCategories } = useCategories()
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
   const [loading, setLoading] = useState(true)
   const [authError, setAuthError] = useState('')
   const [user, setUser] = useState<any>(null)
+  const [canAssignAssistants, setCanAssignAssistants] = useState(false)
   const [filters, setFilters] = useState({
     category: '',
     status: '',
@@ -137,13 +146,16 @@ export default function AdminDashboard() {
   })
   const [role, setRole] = useState('')
   const [showAdmins, setShowAdmins] = useState(false)
+  const [expandedRecipientId, setExpandedRecipientId] = useState('')
   const [admins, setAdmins] = useState<AdminProfile[]>([])
-  const [adminForm, setAdminForm] = useState({ displayName: '', email: '', password: '' })
+  const [adminForm, setAdminForm] = useState({ displayName: '', email: '', password: '', role: 'assistant', canAssign: false, recipientId: '' })
   const [adminSaving, setAdminSaving] = useState(false)
+  const [showAdminPassword, setShowAdminPassword] = useState(false)
+  const [showAdminEditPassword, setShowAdminEditPassword] = useState(false)
   const [adminError, setAdminError] = useState('')
   const [adminSuccess, setAdminSuccess] = useState('')
   const [editingAdmin, setEditingAdmin] = useState<AdminProfile | null>(null)
-  const [adminEditForm, setAdminEditForm] = useState({ displayName: '', role: 'admin', password: '' })
+  const [adminEditForm, setAdminEditForm] = useState({ displayName: '', role: 'recipient', password: '', canAssign: false, recipientId: '' })
   const adminsDialogRef = useRef<HTMLDivElement>(null)
   const [showCategories, setShowCategories] = useState(false)
   const [newCategoryLabel, setNewCategoryLabel] = useState('')
@@ -181,18 +193,22 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') navigate('/admin/login')
+      if (event === 'SIGNED_OUT') navigate(loginPath)
     })
     return () => subscription.unsubscribe()
-  }, [navigate])
+  }, [navigate, loginPath])
 
   useEffect(() => {
     if (user && !authError) {
-      fetchSuggestions()
-      fetchStats()
       fetchAdmins()
+      if (role === 'recipient') {
+        fetchSuggestions()
+        fetchStats()
+      } else {
+        setSuggestions([])
+      }
     }
-  }, [user, authError])
+  }, [user, authError, role])
 
   useEffect(() => {
     if (selectedSuggestion) {
@@ -240,29 +256,36 @@ export default function AdminDashboard() {
       const { data: { session }, error: sessionError } = await supabase.auth.getSession()
       if (sessionError) throw sessionError
       if (!session) {
-        navigate('/admin/login')
+        navigate(loginPath)
         return
       }
 
       const { data: profile, error: profileError } = await supabase
         .from('profiles')
-        .select('role')
+        .select('role, can_assign_assistant')
         .eq('user_id', session.user.id)
         .single()
 
       if (profileError) throw profileError
 
-      if (!profile || !isAdminRole(profile.role)) {
+      const normalizedRole = (profile?.role || '').toLowerCase()
+      if (!profile || !isManagementRole(normalizedRole)) {
         await supabase.auth.signOut()
-        navigate('/admin/login')
+        navigate(loginPath)
+        return
+      }
+      if (recipientPortal ? !isRecipientRole(normalizedRole) : !isAdminRole(normalizedRole)) {
+        await supabase.auth.signOut()
+        navigate(normalizedRole === 'recipient' ? '/recipient/login' : '/admin/login')
         return
       }
 
       setAuthError('')
-      setRole((profile.role || '').toLowerCase())
+      setRole(normalizedRole)
+      setCanAssignAssistants(Boolean((profile as any).can_assign_assistant))
       setUser(session.user)
     } catch (error) {
-      const message = getErrorMessage(error, 'Unable to verify admin access.')
+      const message = getErrorMessage(error, recipientPortal ? 'Unable to verify recipient access.' : 'Unable to verify admin access.')
       setAuthError(message)
       setLoading(false)
       showToast(message, 'error')
@@ -270,18 +293,53 @@ export default function AdminDashboard() {
   }
 
   const fetchAdmins = async () => {
-    const { data, error } = await supabase
+    let query = supabase
       .from('profiles')
-      .select('user_id, display_name, role, created_at')
-      .in('role', ['admin', 'superadmin'])
+      .select('user_id, display_name, role, can_assign_assistant, recipient_id, created_at')
       .order('created_at', { ascending: true })
 
-    if (error) {
-      showToast('Unable to load admin accounts.', 'error')
-      return
+    if (isRecipientRole(role)) {
+      if (!user?.id) return
+      query = query.or(`user_id.eq.${user.id},and(role.eq.assistant,recipient_id.eq.${user.id})`)
+    } else {
+      query = query.in('role', ['recipient', 'admin', 'superadmin', 'assistant'])
     }
+
+    const { data, error } = await query
+    if (error) { showToast('Unable to load team accounts.', 'error'); return }
     if (data) setAdmins(data as AdminProfile[])
   }
+
+  const recipients = admins.filter(a => a.role === 'recipient')
+  const hasAdminAccess = isAdminRole(role)
+  const visibleAccounts = hasAdminAccess
+    ? admins.filter(a => a.role !== 'assistant')
+    : admins.filter(a => a.role === 'assistant' && a.recipient_id === user?.id)
+  const canSeeSuggestions = isRecipientRole(role)
+  const canAssignAssistantsRole = role === 'recipient' && canAssignAssistants
+  const canChangeAssignee = canAssignAssistantsRole
+  const canCreateAdmins = role === 'superadmin'
+
+  const getDirectedNames = (userIds?: string[] | null) => {
+    if (!userIds || userIds.length === 0) return 'Whole management team'
+    return userIds.map(id => {
+      const a = admins.find(x => x.user_id === id)
+      return a?.display_name || a?.user_id?.slice(0, 8) || id
+    }).join(', ')
+  }
+
+  const assigneeOptionsFor = (assignedTo?: string | null) => {
+    const options = hasAdminAccess
+      ? admins.filter(a => a.role === 'assistant')
+      : (role === 'recipient' && canAssignAssistants ? admins.filter(a => a.role === 'assistant' && a.recipient_id === user?.id) : [])
+    if (assignedTo && !options.some(o => o.user_id === assignedTo)) {
+      const cur = admins.find(o => o.user_id === assignedTo)
+      if (cur) options.push(cur)
+    }
+    return options
+  }
+  const canEditTeamMember = (member: AdminProfile) => role === 'superadmin' || (role === 'admin' && (member.role === 'recipient' || member.role === 'assistant')) || (role === 'recipient' && member.role === 'assistant' && member.recipient_id === user?.id)
+  const canDeleteTeamMember = (member: AdminProfile) => member.user_id !== user?.id && (role === 'superadmin' || (role === 'admin' && (member.role === 'recipient' || member.role === 'assistant')) || (role === 'recipient' && member.role === 'assistant' && member.recipient_id === user?.id))
 
   const getAssigneeName = (userId?: string | null) => {
     if (!userId) return 'Unassigned'
@@ -289,41 +347,43 @@ export default function AdminDashboard() {
     return admin?.display_name || admin?.user_id || userId
   }
 
-  const canChangeAssignee = role === 'superadmin'
-
   const createAdmin = async (e: React.FormEvent) => {
     e.preventDefault()
     setAdminError('')
     setAdminSuccess('')
 
-    if (!adminForm.displayName.trim() || !adminForm.email.trim()) {
-      setAdminError('Name and email are required.')
-      showToast('Name and email are required.', 'error')
-      return
-    }
-    if (adminForm.password.length < 6) {
-      setAdminError('Password must be at least 6 characters.')
-      showToast('Password must be at least 6 characters.', 'error')
-      return
-    }
+    if (!adminForm.displayName.trim() || !adminForm.email.trim()) { setAdminError('Name and email are required.'); showToast('Name and email are required.', 'error'); return }
+    if (adminForm.password.length < 6) { setAdminError('Password must be at least 6 characters.'); showToast('Password must be at least 6 characters.', 'error'); return }
+    const accountRole = isRecipientRole(role) ? 'assistant' : adminForm.role
+    const targetRecipientId = isRecipientRole(role) ? (user?.id || '') : adminForm.recipientId
+    if (accountRole === 'assistant' && !targetRecipientId) { setAdminError('Select the recipient this assistant belongs to.'); showToast('Select a recipient for this assistant.', 'error'); return }
 
     setAdminSaving(true)
     try {
-      const { error } = await supabase.rpc('create_admin_account', {
-        p_email: adminForm.email.trim(),
-        p_password: adminForm.password,
-        p_display_name: adminForm.displayName.trim()
-      })
-
-      if (error) throw error
-
-      const message = `Admin account created for ${adminForm.email.trim()}.`
-      setAdminSuccess(message)
-      showToast(message, 'success')
-      setAdminForm({ displayName: '', email: '', password: '' })
+      let message = ''
+      if (accountRole === 'assistant') {
+        const { error } = await supabase.rpc('create_assistant_account', { p_email: adminForm.email.trim(), p_password: adminForm.password, p_display_name: adminForm.displayName.trim(), p_recipient_id: targetRecipientId })
+        if (error) throw error
+        message = `Assistant account created for ${adminForm.email.trim()}.`
+      } else if (accountRole === 'admin') {
+        if (!canCreateAdmins) throw new Error('Only a superadmin can create admins.')
+        const { error } = await supabase.rpc('create_admin_account', { p_email: adminForm.email.trim(), p_password: adminForm.password, p_display_name: adminForm.displayName.trim() })
+        if (error) throw error
+        message = `Admin account created for ${adminForm.email.trim()}.`
+      } else {
+        const { data: newUserId, error } = await supabase.rpc('create_recipient_account', { p_email: adminForm.email.trim(), p_password: adminForm.password, p_display_name: adminForm.displayName.trim() })
+        if (error) throw error
+        if (adminForm.canAssign && newUserId) {
+          const { error: pErr } = await supabase.rpc('set_recipient_assignment_permission', { p_user_id: newUserId as string, p_can_assign: true })
+          if (pErr) throw pErr
+        }
+        message = `Recipient account created for ${adminForm.email.trim()}.`
+      }
+      setAdminSuccess(message); showToast(message, 'success')
+      setAdminForm({ displayName: '', email: '', password: '', role: isRecipientRole(role) ? 'assistant' : 'recipient', canAssign: false, recipientId: isRecipientRole(role) ? (user?.id || '') : '' })
       fetchAdmins()
     } catch (err: any) {
-      const message = getErrorMessage(err, 'Failed to create admin.')
+      const message = getErrorMessage(err, 'Failed to create account.')
       setAdminError(message)
       showToast(message, 'error')
     } finally {
@@ -337,8 +397,10 @@ export default function AdminDashboard() {
     setEditingAdmin(admin)
     setAdminEditForm({
       displayName: admin.display_name || '',
-      role: admin.role === 'superadmin' ? 'superadmin' : 'admin',
-      password: ''
+      role: admin.role || 'recipient',
+      password: '',
+      canAssign: Boolean(admin.can_assign_assistant),
+      recipientId: admin.recipient_id || ''
     })
   }
 
@@ -350,21 +412,38 @@ export default function AdminDashboard() {
     setAdminSuccess('')
     setAdminSaving(true)
     try {
-      const { error } = await supabase.rpc('update_admin_account', {
-        p_user_id: editingAdmin.user_id,
-        p_display_name: adminEditForm.displayName.trim(),
-        p_role: adminEditForm.role,
-        p_password: adminEditForm.password ? adminEditForm.password : null
-      })
-
-      if (error) throw error
-
-      setAdminSuccess('Admin account updated.')
-      showToast('Admin account updated.', 'success')
+      if (editingAdmin.role === 'assistant') {
+        const { error } = await supabase.rpc('update_assistant_account', {
+          p_user_id: editingAdmin.user_id,
+          p_display_name: adminEditForm.displayName.trim(),
+          p_password: adminEditForm.password ? adminEditForm.password : null,
+          p_recipient_id: adminEditForm.recipientId || null
+        })
+        if (error) throw error
+        showToast('Assistant account updated.', 'success')
+        setAdminSuccess('Assistant account updated.')
+      } else {
+        const { error } = await supabase.rpc('update_admin_account', {
+          p_user_id: editingAdmin.user_id,
+          p_display_name: adminEditForm.displayName.trim(),
+          p_role: adminEditForm.role,
+          p_password: adminEditForm.password ? adminEditForm.password : null
+        })
+        if (error) throw error
+        if (adminEditForm.role === 'recipient' && hasAdminAccess) {
+          const { error: permError } = await supabase.rpc('set_recipient_assignment_permission', {
+            p_user_id: editingAdmin.user_id,
+            p_can_assign: adminEditForm.canAssign
+          })
+          if (permError) throw permError
+        }
+        showToast('Account updated.', 'success')
+        setAdminSuccess('Account updated.')
+      }
       setEditingAdmin(null)
       fetchAdmins()
     } catch (err: any) {
-      const message = getErrorMessage(err, 'Failed to update admin.')
+      const message = getErrorMessage(err, 'Failed to update account.')
       setAdminError(message)
       showToast(message, 'error')
     } finally {
@@ -763,7 +842,7 @@ export default function AdminDashboard() {
         showToast(
           notification.message,
           'info',
-          `/admin/dashboard?ref=${encodeURIComponent(notification.reference_number)}`
+          `${dashboardPath}?ref=${encodeURIComponent(notification.reference_number)}`
         )
       })
       await supabase.rpc('mark_management_notifications_read')
@@ -773,7 +852,7 @@ export default function AdminDashboard() {
     return () => {
       active = false
     }
-  }, [user, authError, showToast])
+  }, [user, authError, showToast, dashboardPath])
 
   useEffect(() => {
     if (!descExpanded) return
@@ -813,7 +892,7 @@ export default function AdminDashboard() {
 
   const handleSignOut = async () => {
     await supabase.auth.signOut()
-    navigate('/admin/login')
+    navigate(loginPath)
   }
 
   const getStatusIcon = (status: SuggestionStatus, className = 'h-4 w-4') => {
@@ -1127,9 +1206,9 @@ export default function AdminDashboard() {
                     <div className="flex items-start justify-between gap-2">
                       <p className="min-w-0 text-[11.5px] leading-snug">
                         <span className={`font-bold ${isStaff ? 'text-[var(--gold-ink)]' : 'text-[var(--success-ink)]'}`}>{name}</span>
-                        <span className="font-normal text-[var(--text-muted)]"> · {formatStamp(response.created_at)}</span>
+                        <span className="font-normal text-[var(--text-muted)]"> Â· {formatStamp(response.created_at)}</span>
                       </p>
-                      <span className="mt-0.5 shrink-0 text-[15px] leading-none tracking-[0.15em] text-[var(--text-muted)]" aria-hidden="true">···</span>
+                      <span className="mt-0.5 shrink-0 text-[15px] leading-none tracking-[0.15em] text-[var(--text-muted)]" aria-hidden="true">Â·Â·Â·</span>
                     </div>
                     <p className="mt-1 whitespace-pre-wrap break-words text-[12.5px] leading-relaxed text-[var(--text-secondary)] [overflow-wrap:anywhere]">
                       {response.response_text}
@@ -1165,7 +1244,7 @@ export default function AdminDashboard() {
           <div className="min-w-0">
             <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">Recent Suggestions</h2>
             <p className="truncate text-[12px] text-[var(--text-secondary)]">
-              {suggestions.length} {suggestions.length === 1 ? 'suggestion' : 'suggestions'} in view — review and respond
+              {suggestions.length} {suggestions.length === 1 ? 'suggestion' : 'suggestions'} in view â€” review and respond
             </p>
           </div>
           <button
@@ -1237,7 +1316,7 @@ export default function AdminDashboard() {
                             {getCategoryIcon(suggestion.category, 'h-3 w-3 text-[var(--text-muted)]')}
                             {categoryLabels[suggestion.category] || 'Other'}
                           </span>
-                          <span className="text-[var(--text-muted)]" aria-hidden="true">·</span>
+                          <span className="text-[var(--text-muted)]" aria-hidden="true">Â·</span>
                           <span className="truncate font-mono text-[var(--text-muted)]">#{suggestion.reference_number}</span>
                         </p>
                       </div>
@@ -1456,17 +1535,18 @@ export default function AdminDashboard() {
               <Tag className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
               Categories
             </button>
-            {role === 'superadmin' && (
+            {isManagementRole(role) && (
               <button
                 type="button"
                 onClick={() => {
+                  setAdminForm(f => ({ ...f, role: role === 'recipient' ? 'assistant' : 'recipient', recipientId: role === 'recipient' ? (user?.id || '') : '' }))
                   setShowAdmins(true)
                   setSidebarOpen(false)
                 }}
                 className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
               >
                 <Users className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-                Admins
+                Team
               </button>
             )}
             <button
@@ -1591,6 +1671,14 @@ export default function AdminDashboard() {
         </header>
 
         <main id="main-content" className="page mx-auto flex w-full min-w-0 max-w-none flex-col px-3 py-4 sm:px-5 sm:py-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          {!canSeeSuggestions && (
+            <section className="mb-4 rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] px-5 py-5">
+              <h2 className="text-lg font-semibold text-[var(--text-primary)]">Team management</h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">Admins and superadmins can create/manage recipients and assistants here. Suggestions are only visible to the recipient they are routed to.</p>
+              <button type="button" onClick={() => { setAdminForm(f => ({ ...f, role: 'recipient', recipientId: '' })); setShowAdmins(true); fetchAdmins(); }} className="btn btn-primary mt-4">Manage Team</button>
+            </section>
+          )}
+          {canSeeSuggestions && (<>
           <div className="lg:flex lg:min-h-0 lg:flex-col">
 
             <div className="mb-4 grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -1753,7 +1841,7 @@ export default function AdminDashboard() {
                         </span>
                         <div className="min-w-0 pt-0.5">
                           <p className="text-[12.5px] font-semibold text-[var(--primary)]">
-                            Suggestion Review <span className="font-normal text-[var(--text-muted)]">• {s.reference_number}</span>
+                            Suggestion Review <span className="font-normal text-[var(--text-muted)]">â€¢ {s.reference_number}</span>
                           </p>
                           <h2 id="suggestion-detail-title" className="mt-0.5 break-words text-[22px] font-bold leading-tight tracking-tight text-[var(--text-primary)] [overflow-wrap:anywhere]">
                             {s.title}
@@ -1903,7 +1991,11 @@ export default function AdminDashboard() {
 
                         <div className="mt-3 space-y-2.5">
                           <div>
-                            <label htmlFor="modal-assignee" className="text-[10.5px] font-semibold text-[var(--text-secondary)]">Assigned manager</label>
+                            <p className="text-[10.5px] font-semibold text-[var(--text-secondary)]">Routed to</p>
+                            <p className="mt-1 text-[12px] text-[var(--text-primary)]">{getDirectedNames(s.directed_to)}</p>
+                          </div>
+                          <div>
+                            <label htmlFor="modal-assignee" className="text-[10.5px] font-semibold text-[var(--text-secondary)]">Assigned to</label>
                             <select
                               id="modal-assignee"
                               value={s.assigned_to || ''}
@@ -1912,14 +2004,14 @@ export default function AdminDashboard() {
                               className="mt-1 w-full rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-2 text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:bg-[var(--surface)] focus:outline-none disabled:opacity-60"
                             >
                               <option value="">Unassigned</option>
-                              {admins.map(admin => (
+                              {assigneeOptionsFor(s.assigned_to).map(admin => (
                                 <option key={admin.user_id} value={admin.user_id}>
-                                  {admin.display_name || 'Unnamed admin'}{admin.role === 'superadmin' ? ' (Superadmin)' : ''}
+                                  {admin.display_name || admin.user_id.slice(0, 8)}{admin.role === 'assistant' ? ' (Assistant)' : admin.role === 'superadmin' ? ' ?' : ''}
                                 </option>
                               ))}
                             </select>
                             {!canChangeAssignee && (
-                              <p className="mt-1 text-[10px] text-[var(--text-muted)]">Only a superadmin can assign tasks.</p>
+                              <p className="mt-1 text-[10px] text-[var(--text-muted)]">Ask an admin/superadmin to allow assistant assignment for your recipient account.</p>
                             )}
                           </div>
                           <div>
@@ -2105,6 +2197,8 @@ export default function AdminDashboard() {
             </div>
           )}
 
+          </>
+          )}
           {showAdmins && (
             <div
               className="modal-backdrop"
@@ -2123,9 +2217,13 @@ export default function AdminDashboard() {
                   <div className="min-w-0">
                     <span className="portal-pill">Access control</span>
                     <h2 id="admins-dialog-title" className="mt-2 text-lg font-semibold tracking-tight text-[var(--text-primary)] sm:text-xl">
-                      Manage Admins
+                      {hasAdminAccess ? 'Manage Team' : 'My Assistants'}
                     </h2>
-                    <p className="text-sm text-[var(--text-secondary)]">Create an account and grant it admin access.</p>
+                    <p className="text-sm text-[var(--text-secondary)]">
+                      {hasAdminAccess
+                        ? 'Create recipient and assistant accounts. Only superadmins can create admins.'
+                        : 'Create and manage assistants assigned to your recipient account.'}
+                    </p>
                   </div>
                   <button
                     type="button"
@@ -2158,8 +2256,12 @@ export default function AdminDashboard() {
                         <UserPlus className="h-4 w-4" aria-hidden="true" />
                       </span>
                       <div>
-                        <h3 className="section-title">Create admin</h3>
-                        <p className="page-subtitle">Invite a new manager to the workspace.</p>
+                        <h3 className="section-title">{hasAdminAccess ? 'Create team account' : 'Create assistant'}</h3>
+                        <p className="page-subtitle">
+                          {hasAdminAccess
+                            ? 'Admins can create recipients/assistants. Only superadmins can create admins.'
+                            : 'The new assistant will be assigned to your recipient account.'}
+                        </p>
                       </div>
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -2186,24 +2288,48 @@ export default function AdminDashboard() {
                         />
                       </div>
                     </div>
-                    <div>
-                      <label htmlFor="admin-password" className="form-label">Temporary password</label>
-                      <input
-                        id="admin-password"
-                        type="password"
-                        placeholder="Temporary password (min 6 characters)"
-                        value={adminForm.password}
-                        onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })}
-                        className="form-input"
-                      />
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="admin-password" className="form-label">Temporary password</label>
+                        <div className="relative">
+                          <input id="admin-password" type={showAdminPassword ? 'text' : 'password'} placeholder="Temporary password (min 6 characters)" value={adminForm.password} onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })} className="form-input pr-10" />
+                          <button type="button" onClick={() => setShowAdminPassword(v => !v)} aria-label={showAdminPassword ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 text-[color:var(--text-secondary)] transition hover:text-[color:var(--text-primary)]">
+                            {showAdminPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label htmlFor="admin-role-create" className="form-label">Role</label>
+                        <select id="admin-role-create" value={adminForm.role} onChange={(e) => setAdminForm({ ...adminForm, role: e.target.value, recipientId: e.target.value === 'assistant' && role === 'recipient' ? (user?.id || '') : adminForm.recipientId })} className="form-input">
+                          {hasAdminAccess && <option value="recipient">Recipient</option>}
+                          {canCreateAdmins && <option value="admin">Admin</option>}
+                          <option value="assistant">Assistant</option>
+                        </select>
+                      </div>
                     </div>
-                    <button
-                      type="submit"
-                      disabled={adminSaving}
-                      className="btn btn-primary"
-                    >
+                    {adminForm.role === 'assistant' && role !== 'recipient' && (
+                      <div>
+                        <label htmlFor="admin-assistant-recipient" className="form-label">Belongs to recipient</label>
+                        <select id="admin-assistant-recipient" value={adminForm.recipientId} onChange={(e) => setAdminForm({ ...adminForm, recipientId: e.target.value })} className="form-input">
+                          <option value="">Select a recipient</option>
+                          {recipients.map(recipient => (
+                            <option key={recipient.user_id} value={recipient.user_id}>{recipient.display_name || 'Unnamed recipient'}{recipient.role === 'superadmin' ? ' (Superadmin)' : recipient.role === 'admin' ? ' (Admin)' : ''}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    {adminForm.role === 'assistant' && role === 'recipient' && (
+                      <p className="text-[12px] text-[var(--text-secondary)]">This assistant will be created under your recipient account.</p>
+                    )}
+                    {adminForm.role === 'recipient' && (
+                      <label className="flex items-start gap-2.5 rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] px-3.5 py-2.5 text-[12px] text-[var(--text-secondary)]">
+                        <input type="checkbox" checked={adminForm.canAssign} onChange={(e) => setAdminForm({ ...adminForm, canAssign: e.target.checked })} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--primary)]" />
+                        <span>Allow this recipient to assign their own assistants.</span>
+                      </label>
+                    )}
+                    <button type="submit" disabled={adminSaving} className="btn btn-primary">
                       <UserPlus className="h-4 w-4" aria-hidden="true" />
-                      {adminSaving ? 'Creating...' : 'Create Admin'}
+                      {adminSaving ? 'Creating...' : 'Create Account'}
                     </button>
                   </form>
 
@@ -2211,64 +2337,53 @@ export default function AdminDashboard() {
                     <form onSubmit={saveAdminChanges} className="neu-inset-sm p-3 sm:p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="section-title text-[var(--accent-ink)]">
-                          Edit {editingAdmin.display_name || 'admin'}
+                          Edit {editingAdmin.display_name || 'team member'}
                         </h3>
-                        <button
-                          type="button"
-                          onClick={() => setEditingAdmin(null)}
-                          className={`btn btn-ghost text-xs ${FOCUS_RING}`}
-                        >
-                          Cancel
-                        </button>
+                        <button type="button" onClick={() => setEditingAdmin(null)} className={`btn btn-ghost text-xs ${FOCUS_RING}`}>Cancel</button>
                       </div>
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
                           <label htmlFor="edit-admin-name" className="form-label">Full name</label>
-                          <input
-                            id="edit-admin-name"
-                            type="text"
-                            placeholder="Full name"
-                            value={adminEditForm.displayName}
-                            onChange={(e) => setAdminEditForm({ ...adminEditForm, displayName: e.target.value })}
-                            className="form-input"
-                          />
+                          <input id="edit-admin-name" type="text" placeholder="Full name" value={adminEditForm.displayName} onChange={(e) => setAdminEditForm({ ...adminEditForm, displayName: e.target.value })} className="form-input" />
                         </div>
-                        <div>
-                          <label htmlFor="edit-admin-role" className="form-label">Role</label>
-                          <select
-                            id="edit-admin-role"
-                            value={adminEditForm.role}
-                            onChange={(e) => setAdminEditForm({ ...adminEditForm, role: e.target.value })}
-                            disabled={editingAdmin.user_id === user?.id}
-          className="form-input py-1.5 text-xs disabled:bg-[var(--surface-muted)]"
-
-                          >
-                            <option value="admin">Admin</option>
-                            <option value="superadmin">Superadmin</option>
-                          </select>
-                          {editingAdmin.user_id === user?.id && (
-                            <p className="mt-1 text-[11px] text-[var(--text-secondary)]">You cannot change your own role.</p>
-                          )}
-                        </div>
+                        {editingAdmin.role !== 'assistant' ? (
+                          <div>
+                            <label htmlFor="edit-admin-role" className="form-label">Role</label>
+                            <select id="edit-admin-role" value={adminEditForm.role} onChange={(e) => setAdminEditForm({ ...adminEditForm, role: e.target.value })} disabled={editingAdmin.user_id === user?.id || role !== 'superadmin'} className="form-input py-1.5 text-xs disabled:bg-[var(--surface-muted)]">
+                              <option value="recipient">Recipient</option>
+                              <option value="admin">Admin</option>
+                              <option value="superadmin">Superadmin</option>
+                            </select>
+                            {editingAdmin.user_id === user?.id && <p className="mt-1 text-[11px] text-[var(--text-secondary)]">You cannot change your own role.</p>}
+                          </div>
+                        ) : (
+                          <div>
+                            <label htmlFor="edit-assistant-recipient" className="form-label">Belongs to recipient</label>
+                            <select id="edit-assistant-recipient" value={adminEditForm.recipientId} onChange={(e) => setAdminEditForm({ ...adminEditForm, recipientId: e.target.value })} className="form-input py-1.5 text-xs">
+                              <option value="">Select a recipient</option>
+                              {recipients.map(recipient => (
+                                <option key={recipient.user_id} value={recipient.user_id}>{recipient.display_name || 'Unnamed recipient'}{recipient.role === 'superadmin' ? ' (Superadmin)' : recipient.role === 'admin' ? ' (Admin)' : ''}</option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                       </div>
+                      {editingAdmin.role !== 'assistant' && adminEditForm.role === 'recipient' && hasAdminAccess && (
+                        <label className="flex items-start gap-2.5 rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] px-3.5 py-2.5 text-[12px] text-[var(--text-secondary)]">
+                          <input type="checkbox" checked={adminEditForm.canAssign} onChange={(e) => setAdminEditForm({ ...adminEditForm, canAssign: e.target.checked })} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--primary)]" />
+                          <span>Allow this recipient to assign their own assistants.</span>
+                        </label>
+                      )}
                       <div>
                         <label htmlFor="edit-admin-password" className="form-label">New password</label>
-                        <input
-                          id="edit-admin-password"
-                          type="password"
-                          placeholder="New password (leave blank to keep current)"
-                          value={adminEditForm.password}
-                          onChange={(e) => setAdminEditForm({ ...adminEditForm, password: e.target.value })}
-                          className="form-input"
-                        />
+                        <div className="relative">
+                          <input id="edit-admin-password" type={showAdminEditPassword ? 'text' : 'password'} placeholder="New password (leave blank to keep current)" value={adminEditForm.password} onChange={(e) => setAdminEditForm({ ...adminEditForm, password: e.target.value })} className="form-input pr-10" />
+                          <button type="button" onClick={() => setShowAdminEditPassword(v => !v)} aria-label={showAdminEditPassword ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 text-[color:var(--text-secondary)] transition hover:text-[color:var(--text-primary)]">
+                            {showAdminEditPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                          </button>
+                        </div>
                       </div>
-                      <button
-                        type="submit"
-                        disabled={adminSaving}
-                        className="btn btn-primary"
-                      >
-                        {adminSaving ? 'Saving...' : 'Save Changes'}
-                      </button>
+                      <button type="submit" disabled={adminSaving} className="btn btn-primary">{adminSaving ? 'Saving...' : 'Save Changes'}</button>
                     </form>
                   )}
 
@@ -2277,42 +2392,80 @@ export default function AdminDashboard() {
                       <span className="neu-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--accent-ink)]">
                         <Users className="h-4 w-4" aria-hidden="true" />
                       </span>
-                      <h3 className="section-title">Existing Admins</h3>
+                      <h3 className="section-title">{hasAdminAccess ? 'Existing Team Accounts' : 'My Assistants'}</h3>
                     </div>
                     <div className="neu-panel min-w-0 overflow-hidden rounded-lg divide-y divide-[var(--border-light)]">
-                      {admins.length === 0 ? (
-                        <p className="p-3 text-sm text-[var(--text-secondary)]">No admins found.</p>
+                      {visibleAccounts.length === 0 ? (
+                        <p className="p-3 text-sm text-[var(--text-secondary)]">{hasAdminAccess ? 'No team accounts found.' : 'No assistants yet. Create one above.'}</p>
+                      ) : hasAdminAccess ? (
+                        visibleAccounts.map((admin) => {
+                          const ownedAssistants = admins.filter(a => a.role === 'assistant' && a.recipient_id === admin.user_id)
+                          const isOpen = expandedRecipientId === admin.user_id
+                          return (
+                            <div key={admin.user_id} className="flex flex-col gap-1 p-3">
+                              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-medium text-[var(--text-primary)]">{admin.display_name || 'Unnamed account'}</p>
+                                  <p className="truncate font-mono text-xs text-[var(--text-muted)]">{admin.user_id}</p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2">
+                                  <span className={`${admin.role === 'superadmin' ? 'neu-badge neu-badge--accent' : 'neu-badge'}`}>{admin.role}</span>
+                                  {ownedAssistants.length > 0 && (
+                                    <span className="text-[11px] text-[var(--text-muted)]">{ownedAssistants.length} assistant{ownedAssistants.length === 1 ? '' : 's'}</span>
+                                  )}
+                                  {canEditTeamMember(admin) && (
+                                    <button type="button" onClick={() => startEditAdmin(admin)} aria-label={`Edit ${admin.display_name || 'account'}`} title={`Edit ${admin.display_name || 'account'}`} className={`rounded-lg p-2 text-[var(--accent-ink)] transition hover:bg-[var(--primary-soft)] ${FOCUS_RING}`}>
+                                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                                    </button>
+                                  )}
+                                  {canDeleteTeamMember(admin) && (
+                                    <button type="button" onClick={() => deleteAdmin(admin)} disabled={adminSaving} aria-label={`Delete ${admin.display_name || 'admin'}`} title={`Delete ${admin.display_name || 'admin'}`} className={`rounded-lg p-2 text-[var(--danger-ink)] transition hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] disabled:opacity-50 ${FOCUS_RING}`}>
+                                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              {admin.role === 'recipient' && (
+                                <button type="button" onClick={() => setExpandedRecipientId(isOpen ? '' : admin.user_id)} className={`self-start rounded-lg px-2 py-1 text-[11px] font-medium text-[var(--primary)] hover:bg-[var(--primary-soft)] ${FOCUS_RING}`}>
+                                  {isOpen ? 'Hide assistants' : `View assistants (${ownedAssistants.length})`}
+                                </button>
+                              )}
+                              {isOpen && (
+                                <div className="mt-1 space-y-1 rounded-lg bg-[var(--surface-muted)] p-2">
+                                  {ownedAssistants.length === 0 ? (
+                                    <p className="text-xs text-[var(--text-secondary)]">No assistants for this recipient.</p>
+                                  ) : ownedAssistants.map(asst => (
+                                    <div key={asst.user_id} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--surface)] px-3 py-2">
+                                      <div className="min-w-0">
+                                        <p className="truncate text-sm text-[var(--text-primary)]">{asst.display_name || 'Unnamed assistant'}</p>
+                                        <p className="truncate font-mono text-[11px] text-[var(--text-muted)]">{asst.user_id}</p>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        <span className="neu-badge">assistant</span>
+                                        {canEditTeamMember(asst) && <button type="button" onClick={() => startEditAdmin(asst)} aria-label={`Edit ${asst.display_name || 'assistant'}`} className={`rounded-lg p-2 text-[var(--accent-ink)] hover:bg-[var(--primary-soft)] ${FOCUS_RING}`}><Pencil className="h-4 w-4" aria-hidden="true" /></button>}
+                                        {canDeleteTeamMember(asst) && <button type="button" onClick={() => deleteAdmin(asst)} disabled={adminSaving} aria-label={`Delete ${asst.display_name || 'assistant'}`} className={`rounded-lg p-2 text-[var(--danger-ink)] hover:bg-[var(--danger-soft)] disabled:opacity-50 ${FOCUS_RING}`}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })
                       ) : (
-                        admins.map((admin) => (
-                          <div key={admin.user_id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
+                        visibleAccounts.map(asst => (
+                          <div key={asst.user_id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
                             <div className="min-w-0">
-                              <p className="truncate text-sm font-medium text-[var(--text-primary)]">{admin.display_name || 'Unnamed admin'}</p>
-                              <p className="truncate font-mono text-xs text-[var(--text-muted)]">{admin.user_id}</p>
+                              <p className="truncate text-sm font-medium text-[var(--text-primary)]">{asst.display_name || 'Unnamed assistant'}</p>
+                              <p className="truncate font-mono text-xs text-[var(--text-muted)]">{asst.user_id}</p>
                             </div>
                             <div className="flex shrink-0 items-center gap-2">
-                              <span className={`${admin.role === 'superadmin' ? 'neu-badge neu-badge--accent' : 'neu-badge'}`}>
-                                {admin.role}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => startEditAdmin(admin)}
-                                aria-label={`Edit ${admin.display_name || 'admin'}`}
-                                title={`Edit ${admin.display_name || 'admin'}`}
-                                className={`rounded-lg p-2 text-[var(--accent-ink)] transition hover:bg-[var(--primary-soft)] ${FOCUS_RING}`}
-                              >
-                                <Pencil className="h-4 w-4" aria-hidden="true" />
-                              </button>
-                              {admin.user_id !== user?.id && (
-                                <button
-                                  type="button"
-                                  onClick={() => deleteAdmin(admin)}
-                                  disabled={adminSaving}
-                                  aria-label={`Delete ${admin.display_name || 'admin'}`}
-                                  title={`Delete ${admin.display_name || 'admin'}`}
-                                  className={`rounded-lg p-2 text-[var(--danger-ink)] transition hover:bg-[var(--danger-soft)] hover:text-[var(--danger-ink)] disabled:opacity-50 ${FOCUS_RING}`}
-                                >
-                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                </button>
+                              <span className="neu-badge">assistant</span>
+                              {canEditTeamMember(asst) && (
+                                <button type="button" onClick={() => startEditAdmin(asst)} aria-label={`Edit ${asst.display_name || 'assistant'}`} className={`rounded-lg p-2 text-[var(--accent-ink)] hover:bg-[var(--primary-soft)] ${FOCUS_RING}`}><Pencil className="h-4 w-4" aria-hidden="true" /></button>
+                              )}
+                              {canDeleteTeamMember(asst) && (
+                                <button type="button" onClick={() => deleteAdmin(asst)} disabled={adminSaving} aria-label={`Delete ${asst.display_name || 'assistant'}`} className={`rounded-lg p-2 text-[var(--danger-ink)] hover:bg-[var(--danger-soft)] disabled:opacity-50 ${FOCUS_RING}`}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
                               )}
                             </div>
                           </div>
@@ -2329,3 +2482,5 @@ export default function AdminDashboard() {
     </div>
   )
 }
+
+

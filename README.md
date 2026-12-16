@@ -1,4 +1,4 @@
-# Smart Suggestion Box System
+﻿# Smart Suggestion Box System
 
 A simple, modern, and intelligent company suggestion box system that allows employees to submit suggestions, ideas, complaints, and feedback to improve the company's operations.
 
@@ -119,7 +119,11 @@ CREATE POLICY "Admins can view all profiles" ON profiles FOR SELECT USING (
 );
 ```
 
-Then run `admin_management.sql`, `fix_rls_recursion.sql`, `responses_decision.sql`, and `assign_tasks.sql` in the Supabase SQL editor. `assign_tasks.sql` adds the assignment fields to suggestions and restricts assignment changes to superadmins; re-run it after updating. `staff_replies.sql` enables staff replies via reference number.
+Then run, in this order: `admin_management.sql`, `fix_rls_recursion.sql`, `responses_decision.sql`, `assign_tasks.sql`, `staff_replies.sql`, `route_suggestions.sql`, `open_assignment.sql`, `assistants.sql`, and finally `recipient_role.sql`.
+
+- `route_suggestions.sql` lets staff route a suggestion to specific recipients; only selected recipients, admins, and superadmins can see/reply.
+- `assistants.sql` adds assistant accounts, per-recipient assignment permission, and the assistant tracking workspace.
+- `recipient_role.sql` separates `recipient` from real `admin` (admins = superadmin privileges except creating admins), enforces routing-aware access, and limits recipient account visibility to their own assistants.
 
 4. Configure environment variables
 
@@ -142,7 +146,8 @@ npm run dev
 
 1. **Employees:** Go to the homepage and click "Submit a Suggestion" to submit ideas
 2. **Track:** Use "Track & Workspace" with your reference number to check progress and replies
-3. **Admins:** Login at "/admin/login" with admin credentials to manage suggestions
+3. **Recipients:** Login at "/recipient/login" to manage routed suggestions and their own assistants
+4. **Admins:** Login at "/admin/login" with admin credentials to manage the team and account access
 
 ## Deployment
 
@@ -165,3 +170,4 @@ npm run build
 ## License
 
 This project is built for internal company use.
+

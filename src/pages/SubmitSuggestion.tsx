@@ -1,6 +1,6 @@
-import { useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Send, AlertCircle, MessageSquarePlus, PenLine, ListFilter, UserRound } from 'lucide-react'
+import { Send, AlertCircle, MessageSquarePlus, PenLine, ListFilter, UserRound, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import PageHeader from '../components/PageHeader'
 import { useToast } from '../components/toast-context'
@@ -18,14 +18,23 @@ export function SuggestionForm({ onSubmitted, compact = false }: SuggestionFormP
   const navigate = useNavigate()
   const { showToast } = useToast()
   const { categories } = useCategories()
+  const [team, setTeam] = useState<{user_id: string; display_name: string | null; role: string}[]>([])
   const [formData, setFormData] = useState({
     title: '',
     description: '',
     category: '' as SuggestionCategory | '',
     anonymous: true,
     submitterName: '',
-    submitterEmail: ''
+    submitterEmail: '',
+    directedTo: [] as string[]
   })
+
+  useEffect(() => {
+    void (async () => {
+      const { data } = await supabase.rpc('list_management_team')
+      if (Array.isArray(data)) setTeam(data as any)
+    })()
+  }, [])
   const [showIdentity, setShowIdentity] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -52,6 +61,8 @@ export function SuggestionForm({ onSubmitted, compact = false }: SuggestionFormP
       const hasIdentity = showIdentity && (formData.submitterName?.trim() || formData.submitterEmail?.trim())
       const isAnonymous = !hasIdentity
 
+      const directedTo = formData.directedTo.length > 0 ? formData.directedTo : null
+
       const { error: submitError } = await supabase
         .from('suggestions')
         .insert({
@@ -62,6 +73,7 @@ export function SuggestionForm({ onSubmitted, compact = false }: SuggestionFormP
           anonymous: isAnonymous,
           submitter_name: hasIdentity ? formData.submitterName.trim() || null : null,
           submitter_email: hasIdentity ? formData.submitterEmail.trim() || null : null,
+          directed_to: directedTo,
           status: 'submitted',
           priority: false
         })
@@ -197,6 +209,45 @@ export function SuggestionForm({ onSubmitted, compact = false }: SuggestionFormP
           <section>
             <div className={`${compact ? 'mb-2' : 'mb-4'} flex items-start gap-3`}>
               <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
+                <Users className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="section-title">Route to (optional)</h2>
+                <p className="page-subtitle">Choose specific recipients. Leave empty to send to the whole management team.</p>
+              </div>
+            </div>
+            {team.length > 0 ? (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {team.map((member) => {
+                  const checked = formData.directedTo.includes(member.user_id)
+                  return (
+                    <label key={member.user_id} className="flex items-center gap-2.5 rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--text-primary)]">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          const next = e.target.checked
+                            ? [...formData.directedTo, member.user_id]
+                            : formData.directedTo.filter(id => id !== member.user_id)
+                          setFormData({ ...formData, directedTo: next })
+                        }}
+                        className="h-4 w-4 accent-[var(--primary)]"
+                      />
+                      <span className="min-w-0 truncate">{member.display_name || member.user_id.slice(0, 8)}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            ) : (
+              <p className="text-[12px] text-[var(--text-secondary)]">No specific recipients listed; your suggestion will go to the management team.</p>
+            )}
+          </section>
+
+          <div className="neu-divider" />
+
+          <section>
+            <div className={`${compact ? 'mb-2' : 'mb-4'} flex items-start gap-3`}>
+              <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
                 <UserRound className="h-4 w-4" aria-hidden="true" />
               </span>
               <div>
@@ -305,3 +356,4 @@ export default function SubmitSuggestion() {
     </div>
   )
 }
+

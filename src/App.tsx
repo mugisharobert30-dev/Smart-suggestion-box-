@@ -8,7 +8,9 @@ import SubmitSuggestion from './pages/SubmitSuggestion'
 import SubmitSuccess from './pages/SubmitSuccess'
 import MySuggestions from './pages/MySuggestions'
 import AdminLogin from './pages/AdminLogin'
+import RecipientLogin from './pages/RecipientLogin'
 import AdminDashboard from './pages/AdminDashboard'
+import AssistantDashboard from './pages/AssistantDashboard'
 import StaffWorkspace from './pages/StaffWorkspace'
 
 function PublicLayout({ children }: { children: ReactNode }) {
@@ -56,6 +58,9 @@ function App() {
             <Route path="/staff/workspace" element={<StaffWorkspace />} />
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
+            <Route path="/recipient/login" element={<RecipientLogin />} />
+            <Route path="/recipient/dashboard" element={<AdminDashboard />} />
+            <Route path="/assistant/dashboard" element={<AssistantDashboard />} />
             <Route path="*" element={<PublicLayout><NotFound /></PublicLayout>} />
           </Routes>
         </div>

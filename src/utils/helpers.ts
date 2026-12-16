@@ -1,7 +1,16 @@
 export const ADMIN_ROLES = ['admin', 'superadmin']
+export const MANAGEMENT_ROLES = ['recipient', 'admin', 'superadmin']
 
 export function isAdminRole(role?: string | null): boolean {
   return ADMIN_ROLES.includes((role || '').trim().toLowerCase())
+}
+
+export function isRecipientRole(role?: string | null): boolean {
+  return (role || '').trim().toLowerCase() === 'recipient'
+}
+
+export function isManagementRole(role?: string | null): boolean {
+  return MANAGEMENT_ROLES.includes((role || '').trim().toLowerCase())
 }
 
 export function generateReferenceNumber(): string {
