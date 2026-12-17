@@ -56,34 +56,14 @@ interface AdminProfile {
   created_at?: string
 }
 
-const RESPOND_STATUSES = ['under_review', 'in_progress', 'accepted', 'rejected'] as const
-
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]'
 
-const STATUS_BUTTON_TONES: Record<
-  (typeof RESPOND_STATUSES)[number],
-  { soft: string; solid: string; send: string }
-> = {
-  under_review: {
-    soft: 'border-[var(--status-review-border)] bg-[var(--status-review-bg)] text-[var(--status-review-ink)] hover:brightness-95',
-    solid: 'border-[var(--status-review-ink)] bg-[var(--status-review-ink)] text-[var(--solid-ink)] font-semibold',
-    send: 'bg-[var(--status-review-ink)] hover:brightness-110'
-  },
-  in_progress: {
-    soft: 'border-[var(--status-progress-border)] bg-[var(--status-progress-bg)] text-[var(--status-progress-ink)] hover:brightness-95',
-    solid: 'border-[var(--status-progress-ink)] bg-[var(--status-progress-ink)] text-[var(--solid-ink)] font-semibold',
-    send: 'bg-[var(--status-progress-ink)] hover:brightness-110'
-  },
-  accepted: {
-    soft: 'border-[var(--status-accepted-border)] bg-[var(--status-accepted-bg)] text-[var(--status-accepted-ink)] hover:brightness-95',
-    solid: 'border-[var(--status-accepted-ink)] bg-[var(--status-accepted-ink)] text-[var(--solid-ink)] font-semibold',
-    send: 'bg-[var(--status-accepted-ink)] hover:brightness-110'
-  },
-  rejected: {
-    soft: 'border-[var(--status-rejected-border)] bg-[var(--status-rejected-bg)] text-[var(--status-rejected-ink)] hover:brightness-95',
-    solid: 'border-[var(--status-rejected-ink)] bg-[var(--status-rejected-ink)] text-[var(--solid-ink)] font-semibold',
-    send: 'bg-[var(--status-rejected-ink)] hover:brightness-110'
-  }
+const STATUS_PILL_TONES: Record<string, string> = {
+  submitted: 'bg-[var(--primary-soft)] text-[var(--accent-ink)]',
+  under_review: 'bg-[var(--status-progress-bg)] text-[var(--status-progress-ink)]',
+  in_progress: 'bg-[var(--status-review-bg)] text-[var(--status-review-ink)]',
+  accepted: 'bg-[var(--status-accepted-bg)] text-[var(--status-accepted-ink)]',
+  rejected: 'bg-[var(--status-rejected-bg)] text-[var(--status-rejected-ink)]'
 }
 
 function getErrorMessage(error: unknown, fallback: string) {
@@ -220,9 +200,8 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     if (!selectedSuggestion || selectedSuggestion.closed_at) return
-    const shouldOpen = selectedSuggestion.status === 'submitted'
     const shouldClear = (selectedSuggestion.pending_management_messages || 0) > 0
-    if (!shouldOpen && !shouldClear) return
+    if (!shouldClear) return
 
     let active = true
     void supabase
@@ -238,6 +217,7 @@ export default function AdminDashboard() {
           const next = data as Suggestion
           setSelectedSuggestion(next)
           setSuggestions((current) => current.map((item) => (item.id === next.id ? next : item)))
+          void fetchStats()
         }
       })
 
@@ -676,11 +656,12 @@ export default function AdminDashboard() {
     fetchSuggestions(updated)
   }
 
+  const hasSecondaryFilters = Boolean(filters.priority || filters.search || filters.category || filters.assignedTo)
   const activeStat = {
-    total: !filters.status && !filters.priority && !filters.search && !filters.category && !filters.assignedTo,
-    pending: filters.status === 'submitted' && !filters.priority,
-    review: filters.status === 'under_review' && !filters.priority,
-    responded: filters.status === 'responded' && !filters.priority
+    total: !filters.status && !hasSecondaryFilters,
+    pending: filters.status === 'submitted' && !hasSecondaryFilters,
+    review: filters.status === 'under_review' && !hasSecondaryFilters,
+    responded: filters.status === 'responded' && !hasSecondaryFilters
   }
 
   const fetchStats = async () => {
@@ -1072,6 +1053,18 @@ export default function AdminDashboard() {
         </div>
       )
     }
+    const isDecision = pendingStatus === 'accepted' || pendingStatus === 'rejected'
+    const needsReason = isDecision && !responseText.trim()
+    const confirmTone = needsReason || !pendingStatus
+      ? 'border border-[var(--border-light)] bg-[var(--surface-muted)] text-[var(--text-muted)]'
+      : pendingStatus === 'under_review'
+        ? 'bg-[#E2A33C] text-white hover:brightness-95'
+        : pendingStatus === 'in_progress'
+          ? 'bg-[#2B5A8C] text-white hover:brightness-95'
+          : pendingStatus === 'accepted'
+            ? 'bg-[var(--success)] text-white hover:brightness-95'
+            : 'bg-[var(--danger)] text-white hover:brightness-95'
+
     return (
       <div className="flex flex-col gap-2">
         <div className="grid grid-cols-2 gap-2">
@@ -1119,12 +1112,17 @@ export default function AdminDashboard() {
         <button
           type="button"
           onClick={() => void submitResponse(pendingStatus)}
-          disabled={updating || !pendingStatus}
-          className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] transition hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+          disabled={updating || !pendingStatus || needsReason}
+          className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px] font-semibold shadow-[var(--shadow-soft)] transition disabled:cursor-not-allowed ${updating ? 'opacity-60' : ''} ${confirmTone} ${FOCUS_RING}`}
         >
           <CheckCircle className="h-4 w-4" aria-hidden="true" />
           {updating ? 'Confirming...' : 'Confirm'}
         </button>
+        {needsReason && (
+          <p className="text-[11px] leading-snug text-[var(--text-muted)]">
+            Add an explanation in the response box before confirming this decision.
+          </p>
+        )}
       </div>
     )
   }
@@ -1206,9 +1204,8 @@ export default function AdminDashboard() {
                     <div className="flex items-start justify-between gap-2">
                       <p className="min-w-0 text-[11.5px] leading-snug">
                         <span className={`font-bold ${isStaff ? 'text-[var(--gold-ink)]' : 'text-[var(--success-ink)]'}`}>{name}</span>
-                        <span className="font-normal text-[var(--text-muted)]"> Â· {formatStamp(response.created_at)}</span>
+                        <span className="font-normal text-[var(--text-muted)]"> · {formatStamp(response.created_at)}</span>
                       </p>
-                      <span className="mt-0.5 shrink-0 text-[15px] leading-none tracking-[0.15em] text-[var(--text-muted)]" aria-hidden="true">Â·Â·Â·</span>
                     </div>
                     <p className="mt-1 whitespace-pre-wrap break-words text-[12.5px] leading-relaxed text-[var(--text-secondary)] [overflow-wrap:anywhere]">
                       {response.response_text}
@@ -1232,31 +1229,31 @@ export default function AdminDashboard() {
       rejected: 'Closed'
     }
     const statusDot: Record<string, string> = {
-      submitted: 'bg-[var(--warning)]',
-      under_review: 'bg-[#2B5A8C]',
-      in_progress: 'bg-[#2B5A8C]',
-      accepted: 'bg-[var(--success)]',
-      rejected: 'bg-[var(--danger)]'
+      submitted: 'bg-[var(--primary)]',
+      under_review: 'bg-[#2B5A98]',
+      in_progress: 'bg-[#F2B705]',
+      accepted: 'bg-[#18B76A]',
+      rejected: 'bg-[#D9534F]'
     }
     return (
-      <div className={`flex min-h-0 min-w-0 flex-col rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)] sm:p-5 ${className}`}>
-        <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
+      <div className={`mx-auto flex min-h-0 w-full min-w-0 max-w-[1240px] flex-col rounded-xl border border-[#E6E9E7] bg-[#F0F0F0] p-4 shadow-[0_2px_10px_rgba(20,24,24,0.04)] ${className}`}>
+        <div className="mb-2.5 flex shrink-0 items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">Recent Suggestions</h2>
-            <p className="truncate text-[12px] text-[var(--text-secondary)]">
-              {suggestions.length} {suggestions.length === 1 ? 'suggestion' : 'suggestions'} in view â€” review and respond
+            <h2 className="text-[17px] font-bold tracking-tight text-[var(--text-primary)]">Recent Suggestions</h2>
+            <p className="truncate text-[11.5px] text-[var(--text-secondary)]">
+              {suggestions.length} {suggestions.length === 1 ? 'suggestion' : 'suggestions'} in view — review and respond
             </p>
           </div>
           <button
             type="button"
             onClick={() => applyQuickFilter({})}
-            className={`shrink-0 rounded-lg bg-[var(--gold)] px-4 py-2 text-[12.5px] font-semibold text-[#3a2a08] transition hover:brightness-95 ${FOCUS_RING}`}
+              className={`shrink-0 rounded-md bg-[var(--gold)] px-3.5 py-1.5 text-[11.5px] font-semibold text-[#2E2500] transition hover:brightness-95 ${FOCUS_RING}`}
           >
             See All
           </button>
         </div>
 
-        <div className="chat-scroll min-h-0 flex-1 overflow-y-auto pb-2">
+        <div className="chat-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2">
           {authError ? (
             <p className="py-6 text-xs text-[var(--danger-ink)]" role="alert">{authError}</p>
           ) : loading ? (
@@ -1273,22 +1270,18 @@ export default function AdminDashboard() {
               <p className="mt-1 text-[12px] text-[var(--text-secondary)]">Try clearing the filters or adjusting your search.</p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {suggestions.map((suggestion, index) => {
-                const isCurrent = selectedSuggestion?.id === suggestion.id
-                const statusTone = (RESPOND_STATUSES as readonly string[]).includes(suggestion.status)
-                  ? `border ${STATUS_BUTTON_TONES[suggestion.status as (typeof RESPOND_STATUSES)[number]].soft}`
-                  : 'border border-[var(--border-light)] bg-[var(--surface-muted)] text-[var(--text-secondary)]'
+                const isCurrent = showDetailModal && selectedSuggestion?.id === suggestion.id
+                const statusTone = STATUS_PILL_TONES[suggestion.status] || 'bg-[var(--surface-muted)] text-[var(--text-secondary)]'
                 const titleWords = (suggestion.title || '').trim().split(/\s+/).filter(Boolean)
                 const refChars = (suggestion.reference_number || '').replace(/[^A-Za-z0-9]/g, '')
                 const initials = (titleWords.length >= 2
                   ? titleWords[0][0] + titleWords[1][0]
                   : (refChars.slice(-2) || titleWords[0]?.slice(0, 2) || 'SS')).toUpperCase()
-                const badgeTone = index % 3 === 0
-                  ? 'bg-[var(--primary)] text-white'
-                  : index % 3 === 1
-                    ? 'bg-[var(--gold)] text-[#3a2a08]'
-                    : 'bg-[var(--primary-soft)] text-[var(--accent-ink)]'
+                const badgeTone = index % 2 === 0
+                  ? 'bg-[#0B6E6A] text-white'
+                  : 'bg-[#FFCB44] text-[#2E2500]'
                 return (
                   <div
                     key={suggestion.id}
@@ -1301,48 +1294,48 @@ export default function AdminDashboard() {
                         openSuggestion(suggestion)
                       }
                     }}
-                    className={`group flex cursor-pointer flex-col gap-3 rounded-2xl border bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)] transition-all duration-150 sm:flex-row sm:items-center ${isCurrent ? 'border-[var(--accent-border)] ring-1 ring-[var(--accent-border)]' : 'border-[var(--border-light)] hover:border-[var(--accent-border)] hover:shadow-[var(--shadow-card)]'} ${FOCUS_RING}`}
+                    className={`group relative flex min-w-0 max-w-full cursor-pointer flex-col gap-2 rounded-[10px] border border-white bg-white px-3 py-2 transition-all duration-150 sm:flex-row sm:items-center ${isCurrent ? 'z-10 scale-[1.01] border-white ring-1 ring-white' : ''} ${FOCUS_RING}`}
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold ${badgeTone}`}>
+                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${badgeTone}`}>
                         {initials}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="line-clamp-1 text-[14px] font-semibold leading-snug text-[var(--text-primary)]">
+                        <p className="line-clamp-1 text-[12.5px] font-semibold leading-snug text-[var(--text-primary)]">
                           {suggestion.title}
                         </p>
-                        <p className="mt-0.5 flex items-center gap-1 overflow-hidden text-[12px] text-[var(--text-secondary)]">
+                        <p className="mt-0.5 flex items-center gap-1 overflow-hidden text-[10.5px] text-[var(--text-secondary)]">
                           <span className="inline-flex shrink-0 items-center gap-1">
                             {getCategoryIcon(suggestion.category, 'h-3 w-3 text-[var(--text-muted)]')}
                             {categoryLabels[suggestion.category] || 'Other'}
                           </span>
-                          <span className="text-[var(--text-muted)]" aria-hidden="true">Â·</span>
-                          <span className="truncate font-mono text-[var(--text-muted)]">#{suggestion.reference_number}</span>
+                          <span className="text-[var(--text-muted)]" aria-hidden="true">•</span>
+                          <span className="truncate font-mono text-[var(--text-muted)]">{suggestion.reference_number}</span>
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--text-secondary)]">
+                    <div className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[10.5px] text-[var(--text-secondary)]">
                       <span className="hidden items-center gap-1.5 md:flex">
-                        <CalendarDays className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-                        {formatDate(suggestion.created_at)}
+                        <Clock className="h-3.5 w-3.5 text-[var(--text-primary)]" aria-hidden="true" />
+                        {new Date(suggestion.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                       </span>
-                      <span className="hidden items-center gap-1.5 border-l border-[var(--border-subtle)] pl-3 lg:flex">
-                        <Star className={`h-3.5 w-3.5 ${suggestion.priority ? 'fill-[var(--gold)] text-[var(--gold)]' : 'text-[var(--text-muted)]'}`} aria-hidden="true" />
-                        {suggestion.priority ? 'High priority' : 'Normal'}
+                      <span className="hidden items-center gap-1.5 border-l border-[#ECECEC] pl-3 md:flex">
+                        <Star className={`h-3.5 w-3.5 ${suggestion.priority ? 'fill-[#F2B705] text-[#F2B705]' : 'text-[var(--text-muted)]'}`} aria-hidden="true" />
+                        {suggestion.priority ? 'High' : 'Normal'}
                       </span>
-                      <span className="hidden items-center gap-1.5 border-l border-[var(--border-subtle)] pl-3 xl:flex">
-                        <UserRound className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                      <span className="hidden items-center gap-1.5 border-l border-[#ECECEC] pl-3 lg:flex">
+                        <UserRound className="h-3.5 w-3.5 text-[var(--text-primary)]" aria-hidden="true" />
                         {suggestion.anonymous ? 'Anonymous' : (suggestion.submitter_name || 'Named staff')}
                       </span>
                     </div>
 
-                    <div className="flex shrink-0 flex-col items-start gap-1 border-t border-[var(--border-subtle)] pt-2 sm:w-[160px] sm:items-end sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
-                      <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold ${statusTone}`}>
-                        {getStatusIcon(suggestion.status, 'h-3.5 w-3.5')}
+                    <div className="flex shrink-0 flex-col items-start gap-1 border-t border-[#ECECEC] pt-1.5 sm:w-[138px] sm:items-end sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+                      <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[9.5px] font-semibold ${statusTone}`}>
+                        {getStatusIcon(suggestion.status, 'h-3 w-3')}
                         <span className="truncate">{STATUS_LABELS[suggestion.status]}</span>
                       </span>
-                      <span className="inline-flex items-center gap-1.5 text-[10.5px] text-[var(--text-muted)]">
+                      <span className="inline-flex items-center gap-1.5 text-[9.5px] text-[var(--text-secondary)]">
                         <span className={`h-1.5 w-1.5 rounded-full ${statusDot[suggestion.status] || 'bg-[var(--text-muted)]'}`} aria-hidden="true" />
                         {statusSubtext[suggestion.status] || 'Open'}
                       </span>
@@ -1436,7 +1429,7 @@ export default function AdminDashboard() {
   )
 
   return (
-    <div className="app-shell min-h-screen">
+    <div className="app-shell dashboard-shell min-h-screen">
       {sidebarOpen && (
         <button
           type="button"
@@ -1448,7 +1441,7 @@ export default function AdminDashboard() {
 
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-[var(--border-light)] bg-[var(--surface)] transition-transform duration-200 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} ${sidebarCollapsed ? 'lg:-translate-x-full' : 'lg:translate-x-0'}`}>
         <div className="flex h-16 shrink-0 items-center gap-2.5 px-5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--gold-soft)] text-[var(--gold-ink)]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0B6E6A] text-white">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
@@ -1486,7 +1479,7 @@ export default function AdminDashboard() {
               aria-pressed={!filters.status && !filters.priority && !filters.search}
               className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition-colors duration-150 ${
                 !filters.status && !filters.priority && !filters.search
-                  ? 'bg-[var(--gold)] font-semibold text-[#3a2a08] shadow-[0_8px_18px_-10px_rgba(231,181,73,0.95)]'
+                  ? 'bg-[var(--gold)] font-semibold text-[#2E2500] shadow-none'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]'
               } ${FOCUS_RING}`}
             >
@@ -1502,14 +1495,14 @@ export default function AdminDashboard() {
               aria-pressed={filters.status === 'submitted'}
               className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition-colors duration-150 ${
                 filters.status === 'submitted'
-                  ? 'bg-[var(--gold)] font-semibold text-[#3a2a08] shadow-[0_8px_18px_-10px_rgba(231,181,73,0.95)]'
+                  ? 'bg-[var(--gold)] font-semibold text-[#2E2500] shadow-none'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]'
               } ${FOCUS_RING}`}
             >
               <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
               Suggestions
               {stats.pending > 0 && (
-                <span className={`ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-bold ${filters.status === 'submitted' ? 'bg-[#3a2a08]/15 text-[#3a2a08]' : 'bg-[var(--gold-soft)] text-[var(--gold-ink)]'}`}>
+                <span className={`ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-bold ${filters.status === 'submitted' ? 'bg-[#3a2a08]/15 text-[#2E2500]' : 'bg-[var(--gold-soft)] text-[var(--gold-ink)]'}`}>
                   {stats.pending}
                 </span>
               )}
@@ -1623,7 +1616,7 @@ export default function AdminDashboard() {
       </aside>
 
       <div className={`min-w-0 lg:flex lg:h-screen lg:flex-col lg:overflow-hidden ${sidebarCollapsed ? 'lg:pl-0' : 'lg:pl-[260px]'}`}>
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-[var(--border-light)] bg-[var(--page-bg)] px-3 sm:gap-3 sm:px-5">
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-transparent bg-[var(--page-bg)] px-3 sm:gap-3 sm:px-5">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
@@ -1642,22 +1635,22 @@ export default function AdminDashboard() {
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
-          <div className="relative w-full max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
+          <div className="relative w-full max-w-[520px]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" aria-hidden="true" />
             <input
               type="search"
               value={filters.search}
               onChange={(event) => setFilters({ ...filters, search: event.target.value })}
               onKeyDown={(event) => event.key === 'Enter' && applyWorkspaceFilters()}
-              placeholder="Search suggestions..."
+              placeholder="Search"
               aria-label="Search suggestions"
-              className="h-10 w-full rounded-xl border border-[var(--border-light)] bg-[var(--surface)] pl-10 pr-4 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)] focus:outline-none"
+              className="h-10 w-full rounded-[10px] border border-transparent bg-[#ECECEC] pl-10 pr-4 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)] focus:bg-white focus:outline-none"
             />
           </div>
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
             <NotificationBell />
-            <div className="hidden items-center gap-2.5 border-l border-[var(--border-light)] pl-3 sm:flex">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[12px] font-bold text-[var(--accent-ink)]">
+            <div className="hidden items-center gap-2.5 sm:flex">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#0B6E6A,#FFCB44)] text-[12px] font-bold text-white">
                 {user?.email ? (user.email as string).charAt(0).toUpperCase() : 'A'}
               </span>
               <span className="min-w-0">
@@ -1686,41 +1679,41 @@ export default function AdminDashboard() {
                 type="button"
                 onClick={() => applyQuickFilter({})}
                 aria-pressed={activeStat.total}
-                className={`group relative overflow-hidden rounded-2xl bg-[var(--primary)] p-5 text-left text-white transition-shadow hover:shadow-[var(--shadow-card)] ${activeStat.total ? 'ring-2 ring-[var(--gold)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
+                className={`group relative overflow-hidden rounded-xl bg-[var(--primary)] p-4 text-left text-white shadow-[0_6px_18px_rgba(11,110,106,0.16)] transition-shadow hover:shadow-[var(--shadow-card)] sm:p-5 ${activeStat.total ? 'ring-2 ring-[var(--gold)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-[13px] font-medium text-white/80">Total Suggestions</span>
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white">
+                  <span className="text-[12px] font-medium text-white/85">Total Suggestions</span>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white">
                     <MessageSquare className="h-4 w-4" aria-hidden="true" />
                   </span>
                 </div>
-                <p className="mt-2 text-center text-4xl font-bold tracking-tight tabular-nums">{stats.total}</p>
+                <p className="mt-3 text-center text-[34px] font-bold leading-none tracking-tight tabular-nums">{stats.total}</p>
                 <div className="mt-4">
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/20">
-                    <div className="h-full rounded-full bg-[var(--gold)]" style={{ width: '100%' }} />
+                  <div className="h-1 w-full overflow-hidden rounded-full bg-white/25">
+                    <div className="h-full rounded-full bg-[var(--gold)]" style={{ width: `${stats.total ? Math.round((stats.responded / stats.total) * 100) : 0}%` }} />
                   </div>
-                  <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium text-white/70">
+                  <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium text-white/65">
                     <span>0%</span>
-                    <span>100%</span>
+                    <span>{stats.total ? Math.round((stats.responded / stats.total) * 100) : 0}%</span>
                   </div>
                 </div>
               </button>
 
               <button
                 type="button"
-                onClick={() => applyQuickFilter({ status: 'submitted' })}
+                onClick={() => applyQuickFilter(activeStat.pending ? {} : { status: 'submitted' })}
                 aria-pressed={activeStat.pending}
-                className={`group relative overflow-hidden rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] p-5 text-left text-[var(--text-primary)] transition-shadow hover:shadow-[var(--shadow-card)] ${activeStat.pending ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
+                className={`group relative overflow-hidden rounded-xl border border-transparent bg-white p-4 text-left text-[var(--text-primary)] shadow-[0_2px_8px_rgba(30,34,34,0.04)] transition-shadow hover:shadow-[var(--shadow-card)] sm:p-5 ${activeStat.pending ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-[13px] font-medium text-[var(--text-secondary)]">Pending Review</span>
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--primary)]">
+                  <span className="text-[12px] font-medium text-[var(--text-secondary)]">New / Submitted</span>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--primary)]">
                     <Clock className="h-4 w-4" aria-hidden="true" />
                   </span>
                 </div>
-                <p className="mt-2 text-center text-4xl font-bold tracking-tight tabular-nums">{stats.pending}</p>
+                <p className="mt-3 text-center text-[34px] font-bold leading-none tracking-tight tabular-nums">{stats.pending}</p>
                 <div className="mt-4">
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                  <div className="h-1 w-full overflow-hidden rounded-full bg-[#F1F1F1]">
                     <div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${stats.total ? Math.round((stats.pending / stats.total) * 100) : 0}%` }} />
                   </div>
                   <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium text-[var(--text-muted)]">
@@ -1732,19 +1725,19 @@ export default function AdminDashboard() {
 
               <button
                 type="button"
-                onClick={() => applyQuickFilter({ status: 'under_review' })}
+                onClick={() => applyQuickFilter(activeStat.review ? {} : { status: 'under_review' })}
                 aria-pressed={activeStat.review}
-                className={`group relative overflow-hidden rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] p-5 text-left text-[var(--text-primary)] transition-shadow hover:shadow-[var(--shadow-card)] ${activeStat.review ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
+                className={`group relative overflow-hidden rounded-xl border border-transparent bg-white p-4 text-left text-[var(--text-primary)] shadow-[0_2px_8px_rgba(30,34,34,0.04)] transition-shadow hover:shadow-[var(--shadow-card)] sm:p-5 ${activeStat.review ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-[13px] font-medium text-[var(--text-secondary)]">Under Review</span>
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--primary)]">
+                  <span className="text-[12px] font-medium text-[var(--text-secondary)]">Under Review</span>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--primary)]">
                     <Activity className="h-4 w-4" aria-hidden="true" />
                   </span>
                 </div>
-                <p className="mt-2 text-center text-4xl font-bold tracking-tight tabular-nums">{stats.review}</p>
+                <p className="mt-3 text-center text-[34px] font-bold leading-none tracking-tight tabular-nums">{stats.review}</p>
                 <div className="mt-4">
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                  <div className="h-1 w-full overflow-hidden rounded-full bg-[#F1F1F1]">
                     <div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${stats.total ? Math.round((stats.review / stats.total) * 100) : 0}%` }} />
                   </div>
                   <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium text-[var(--text-muted)]">
@@ -1756,19 +1749,19 @@ export default function AdminDashboard() {
 
               <button
                 type="button"
-                onClick={() => applyQuickFilter({ status: 'responded' })}
+                onClick={() => applyQuickFilter(activeStat.responded ? {} : { status: 'responded' })}
                 aria-pressed={activeStat.responded}
-                className={`group relative overflow-hidden rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] p-5 text-left text-[var(--text-primary)] transition-shadow hover:shadow-[var(--shadow-card)] ${activeStat.responded ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
+                className={`group relative overflow-hidden rounded-xl border border-transparent bg-white p-4 text-left text-[var(--text-primary)] shadow-[0_2px_8px_rgba(30,34,34,0.04)] transition-shadow hover:shadow-[var(--shadow-card)] sm:p-5 ${activeStat.responded ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-[13px] font-medium text-[var(--text-secondary)]">Responded / Closed</span>
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--primary)]">
+                  <span className="text-[12px] font-medium text-[var(--text-secondary)]">Responded / Closed</span>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--primary)]">
                     <CheckCircle className="h-4 w-4" aria-hidden="true" />
                   </span>
                 </div>
-                <p className="mt-2 text-center text-4xl font-bold tracking-tight tabular-nums">{stats.responded}</p>
+                <p className="mt-3 text-center text-[34px] font-bold leading-none tracking-tight tabular-nums">{stats.responded}</p>
                 <div className="mt-4">
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                  <div className="h-1 w-full overflow-hidden rounded-full bg-[#F1F1F1]">
                     <div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${stats.total ? Math.round((stats.responded / stats.total) * 100) : 0}%` }} />
                   </div>
                   <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium text-[var(--text-muted)]">
@@ -1841,7 +1834,7 @@ export default function AdminDashboard() {
                         </span>
                         <div className="min-w-0 pt-0.5">
                           <p className="text-[12.5px] font-semibold text-[var(--primary)]">
-                            Suggestion Review <span className="font-normal text-[var(--text-muted)]">â€¢ {s.reference_number}</span>
+                            Suggestion Review <span className="font-normal text-[var(--text-muted)]">• {s.reference_number}</span>
                           </p>
                           <h2 id="suggestion-detail-title" className="mt-0.5 break-words text-[22px] font-bold leading-tight tracking-tight text-[var(--text-primary)] [overflow-wrap:anywhere]">
                             {s.title}
@@ -2358,13 +2351,12 @@ export default function AdminDashboard() {
                           </div>
                         ) : (
                           <div>
-                            <label htmlFor="edit-assistant-recipient" className="form-label">Belongs to recipient</label>
-                            <select id="edit-assistant-recipient" value={adminEditForm.recipientId} onChange={(e) => setAdminEditForm({ ...adminEditForm, recipientId: e.target.value })} className="form-input py-1.5 text-xs">
-                              <option value="">Select a recipient</option>
-                              {recipients.map(recipient => (
-                                <option key={recipient.user_id} value={recipient.user_id}>{recipient.display_name || 'Unnamed recipient'}{recipient.role === 'superadmin' ? ' (Superadmin)' : recipient.role === 'admin' ? ' (Admin)' : ''}</option>
-                              ))}
-                            </select>
+                            <label className="form-label">Assigned recipient</label>
+                            <p className="form-input flex items-center bg-[var(--surface-muted)] text-[var(--text-secondary)]">
+                              {recipients.find(recipient => recipient.user_id === adminEditForm.recipientId)?.display_name
+                                || (adminEditForm.recipientId === user?.id ? 'Your account' : 'Assigned recipient')}
+                            </p>
+                            <p className="mt-1 text-[11px] text-[var(--text-secondary)]">Assistant allocation cannot be changed here.</p>
                           </div>
                         )}
                       </div>

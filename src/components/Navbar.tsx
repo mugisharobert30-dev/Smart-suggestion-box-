@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { Inbox, ListChecks, MessageSquarePlus, Menu, X, Sun, Moon } from 'lucide-react'
+import { Inbox, ListChecks, MessageSquarePlus, Menu, X, Sun, Moon, Search } from 'lucide-react'
 import NotificationBell from './NotificationBell'
 
 const navLinks = [
   { to: '/', label: 'Home', icon: Inbox, end: true },
+  { to: '/track', label: 'Track', icon: Search, end: false },
   { to: '/my-suggestions', label: 'My Suggestions', icon: ListChecks, end: false },
 ]
 

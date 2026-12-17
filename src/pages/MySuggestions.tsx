@@ -30,7 +30,7 @@ function SuggestionCard({ suggestion, categoryLabel }: { suggestion: MySuggestio
             {suggestion.title}
           </h2>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--text-muted)]">
-            <span className="font-mono tracking-wide text-[var(--text-secondary)]">#{suggestion.reference_number}</span>
+            <span className="font-mono tracking-wide text-[var(--text-secondary)]">{suggestion.reference_number}</span>
             <span aria-hidden="true">·</span>
             <span>{formatDate(suggestion.created_at)}</span>
             <span aria-hidden="true">·</span>
@@ -63,10 +63,10 @@ function SuggestionCard({ suggestion, categoryLabel }: { suggestion: MySuggestio
         )}
 
         <Link
-          to={`/staff/workspace?ref=${encodeURIComponent(suggestion.reference_number)}`}
+          to={`/track?ref=${encodeURIComponent(suggestion.reference_number)}`}
           className="btn btn-secondary gap-1.5 text-[13px]"
         >
-          View Suggestion
+          Track Suggestion
           <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
         </Link>
       </div>
@@ -130,7 +130,11 @@ export default function MySuggestions() {
               Every suggestion you submitted from this device, with its latest status and conversation.
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Link to="/track" className="btn btn-secondary gap-1.5 text-[13px]">
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              Track by reference
+            </Link>
             <button type="button" onClick={() => void load()} className="btn btn-secondary gap-1.5 text-[13px]" disabled={loading}>
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
               Refresh
@@ -168,7 +172,7 @@ export default function MySuggestions() {
                 <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
                 Submit a suggestion
               </Link>
-              <Link to="/staff/workspace" className="btn btn-secondary gap-1.5">
+              <Link to="/track" className="btn btn-secondary gap-1.5">
                 <Search className="h-4 w-4" aria-hidden="true" />
                 Track by reference
               </Link>

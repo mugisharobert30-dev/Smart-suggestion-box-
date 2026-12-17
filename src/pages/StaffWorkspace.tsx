@@ -216,7 +216,7 @@ export default function StaffWorkspace() {
           </h2>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <StatusPill status={s.status} />
-            <span className="font-mono text-[11px] text-[var(--text-muted)]">#{s.reference_number}</span>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">{s.reference_number}</span>
           </div>
         </div>
 

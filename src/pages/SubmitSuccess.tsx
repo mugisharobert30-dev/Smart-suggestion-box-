@@ -76,9 +76,15 @@ export default function SubmitSuccess() {
           <p className="page-subtitle mx-auto mt-2 max-w-xs">
             Submit a suggestion to receive a reference number, then return here to track it.
           </p>
-          <Link to="/submit" className="btn btn-primary mt-5">
-            Submit a new suggestion
-          </Link>
+          <div className="mt-5 flex flex-col items-center justify-center gap-2 sm:flex-row">
+            <Link to="/submit" className="btn btn-primary">
+              Submit a new suggestion
+            </Link>
+            <Link to="/track" className="btn btn-secondary gap-1.5">
+              <Search className="h-4 w-4" aria-hidden="true" />
+              Track by reference
+            </Link>
+          </div>
           <div className="mt-2">
             <Link to="/" className="btn btn-ghost">
               Back to Home
@@ -139,7 +145,7 @@ export default function SubmitSuccess() {
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Link
-            to="/staff/workspace"
+            to={`/track?ref=${encodeURIComponent(submission.referenceNumber)}`}
             className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 transition hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)] sm:col-span-2"
           >
             <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
@@ -147,7 +153,7 @@ export default function SubmitSuccess() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] font-semibold text-[color:var(--text-primary)]">
-                Open Workspace
+                Track Suggestion
               </span>
               <span className="page-subtitle block text-[11px]">
                 See the latest status and management replies.

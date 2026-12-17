@@ -73,9 +73,9 @@ export default function Home() {
                 <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
                 Submit a Suggestion
               </Link>
-              <Link to="/my-suggestions" className="btn btn-secondary gap-2 px-6 py-3 text-sm">
+              <Link to="/track" className="btn btn-secondary gap-2 px-6 py-3 text-sm">
                 <Search className="h-4 w-4" aria-hidden="true" />
-                Track my suggestions
+                Track a suggestion
               </Link>
             </div>
 
