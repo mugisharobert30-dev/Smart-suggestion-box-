@@ -616,7 +616,7 @@
     border-radius: var(--ql-radius-sm);
     background: transparent;
     box-shadow: none;
-    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 300ms ease, box-shadow 300ms ease;
   }
 
   .ql-workspace .btn:hover:not(:disabled) {
@@ -800,13 +800,53 @@
     box-shadow: none;
   }
 
+  .zoom-hover {
+    transition: transform 300ms ease, box-shadow 300ms ease, background-color 150ms ease, border-color 150ms ease, color 150ms ease, filter 150ms ease;
+    transform-origin: center;
+  }
+
+  .zoom-card,
+  .suggestion-card {
+    transition: transform 300ms ease, box-shadow 300ms ease, background-color 150ms ease, border-color 150ms ease;
+    transform-origin: center;
+  }
+
+  .suggestion-card.is-current {
+    transform: scale(1.01);
+  }
+
+  .zoom-scroll-safe {
+    margin: -4px -8px;
+    padding: 4px 8px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .zoom-hover:not(:disabled):hover {
+      transform: scale(1.02);
+    }
+
+    .zoom-card:hover,
+    .suggestion-card:hover {
+      transform: scale(1.02);
+      box-shadow: var(--shadow-card);
+    }
+  }
+
   .card--interactive {
-    transition: background-color 150ms ease, border-color 150ms ease;
+    transition: transform 300ms ease, box-shadow 300ms ease, background-color 150ms ease, border-color 150ms ease;
+    transform-origin: center;
   }
 
   .card--interactive:hover {
     border-color: var(--border-strong);
     background-color: var(--surface-muted);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .card--interactive:hover {
+      transform: scale(1.02);
+      box-shadow: var(--shadow-card);
+    }
   }
 
   .card-header {
@@ -886,12 +926,19 @@
     font-weight: 650;
     line-height: 1.2;
     cursor: pointer;
-    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 300ms ease, box-shadow 300ms ease;
+    transform-origin: center;
   }
 
   .btn:disabled {
     opacity: 0.55;
     cursor: not-allowed;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .btn:hover:not(:disabled) {
+      transform: scale(1.02);
+    }
   }
 
   .btn:hover:not(:disabled) {
@@ -1649,8 +1696,11 @@
     }
 
     .btn:hover:not(:disabled),
-    .card--interactive:hover {
-      transform: none;
+    .card--interactive:hover,
+    .zoom-hover:not(:disabled):hover,
+    .zoom-card:hover,
+    .suggestion-card:hover {
+      transform: none !important;
     }
   }
 }

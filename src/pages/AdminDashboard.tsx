@@ -1045,7 +1045,7 @@ export default function AdminDashboard() {
             type="button"
             onClick={() => void reopenSuggestion()}
             disabled={updating}
-            className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-light)] bg-[var(--surface)] px-3 py-2 text-[12px] font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] disabled:opacity-50 ${FOCUS_RING}`}
+            className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-light)] bg-[var(--surface)] px-3 py-2 text-[12px] font-semibold text-[var(--text-secondary)] zoom-hover hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] disabled:opacity-50 ${FOCUS_RING}`}
           >
             <Activity className="h-4 w-4" aria-hidden="true" />
             {updating ? 'Reopening...' : 'Reopen Suggestion'}
@@ -1073,7 +1073,7 @@ export default function AdminDashboard() {
             onClick={() => setPendingStatus('under_review')}
             disabled={updating}
             aria-pressed={pendingStatus === 'under_review'}
-            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#E2A33C] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'under_review' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
+            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#E2A33C] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] zoom-hover hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'under_review' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
           >
             <Clock className="h-4 w-4" aria-hidden="true" />
             Under Review
@@ -1083,7 +1083,7 @@ export default function AdminDashboard() {
             onClick={() => setPendingStatus('in_progress')}
             disabled={updating}
             aria-pressed={pendingStatus === 'in_progress'}
-            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#2B5A8C] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'in_progress' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
+            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#2B5A8C] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] zoom-hover hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'in_progress' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
           >
             <Activity className="h-4 w-4" aria-hidden="true" />
             In Progress
@@ -1093,7 +1093,7 @@ export default function AdminDashboard() {
             onClick={() => setPendingStatus('accepted')}
             disabled={updating}
             aria-pressed={pendingStatus === 'accepted'}
-            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--success)] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'accepted' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
+            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--success)] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] zoom-hover hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'accepted' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
           >
             <CheckCircle className="h-4 w-4" aria-hidden="true" />
             Accept Suggestion
@@ -1103,7 +1103,7 @@ export default function AdminDashboard() {
             onClick={() => setPendingStatus('rejected')}
             disabled={updating}
             aria-pressed={pendingStatus === 'rejected'}
-            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--danger)] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'rejected' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
+            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--danger)] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] zoom-hover hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'rejected' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
           >
             <XCircle className="h-4 w-4" aria-hidden="true" />
             Reject
@@ -1113,7 +1113,7 @@ export default function AdminDashboard() {
           type="button"
           onClick={() => void submitResponse(pendingStatus)}
           disabled={updating || !pendingStatus || needsReason}
-          className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px] font-semibold shadow-[var(--shadow-soft)] transition disabled:cursor-not-allowed ${updating ? 'opacity-60' : ''} ${confirmTone} ${FOCUS_RING}`}
+          className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px] font-semibold shadow-[var(--shadow-soft)] zoom-hover disabled:cursor-not-allowed ${updating ? 'opacity-60' : ''} ${confirmTone} ${FOCUS_RING}`}
         >
           <CheckCircle className="h-4 w-4" aria-hidden="true" />
           {updating ? 'Confirming...' : 'Confirm'}
@@ -1143,7 +1143,7 @@ export default function AdminDashboard() {
         onClick={() => submitResponse('')}
         disabled={updating || !responseText.trim()}
         aria-busy={updating}
-        className={`inline-flex shrink-0 items-center justify-center gap-2 self-end rounded-xl bg-[var(--primary)] px-5 py-2.5 text-[13px] font-semibold text-white shadow-[var(--shadow-soft)] transition hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+        className={`inline-flex shrink-0 items-center justify-center gap-2 self-end rounded-xl bg-[var(--primary)] px-5 py-2.5 text-[13px] font-semibold text-white shadow-[var(--shadow-soft)] zoom-hover hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
       >
         {updating ? (
           <span className="spinner" aria-hidden="true" />
@@ -1247,13 +1247,13 @@ export default function AdminDashboard() {
           <button
             type="button"
             onClick={() => applyQuickFilter({})}
-              className={`shrink-0 rounded-md bg-[var(--gold)] px-3.5 py-1.5 text-[11.5px] font-semibold text-[#2E2500] transition hover:brightness-95 ${FOCUS_RING}`}
+              className={`shrink-0 rounded-md bg-[var(--gold)] px-3.5 py-1.5 text-[11.5px] font-semibold text-[#2E2500] zoom-hover hover:brightness-95 ${FOCUS_RING}`}
           >
             See All
           </button>
         </div>
 
-        <div className="chat-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2">
+        <div className="chat-scroll zoom-scroll-safe min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2">
           {authError ? (
             <p className="py-6 text-xs text-[var(--danger-ink)]" role="alert">{authError}</p>
           ) : loading ? (
@@ -1294,7 +1294,7 @@ export default function AdminDashboard() {
                         openSuggestion(suggestion)
                       }
                     }}
-                    className={`group relative flex min-w-0 max-w-full cursor-pointer flex-col gap-2 rounded-[10px] border border-white bg-white px-3 py-2 transition-all duration-150 sm:flex-row sm:items-center ${isCurrent ? 'z-10 scale-[1.01] border-white ring-1 ring-white' : ''} ${FOCUS_RING}`}
+                    className={`suggestion-card group relative flex min-w-0 max-w-full cursor-pointer flex-col gap-2 rounded-[10px] border border-white bg-white px-3 py-2 sm:flex-row sm:items-center ${isCurrent ? 'is-current z-10 border-white ring-1 ring-white' : ''} ${FOCUS_RING}`}
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${badgeTone}`}>
@@ -1679,7 +1679,7 @@ export default function AdminDashboard() {
                 type="button"
                 onClick={() => applyQuickFilter({})}
                 aria-pressed={activeStat.total}
-                className={`group relative overflow-hidden rounded-xl bg-[var(--primary)] p-4 text-left text-white shadow-[0_6px_18px_rgba(11,110,106,0.16)] transition-shadow hover:shadow-[var(--shadow-card)] sm:p-5 ${activeStat.total ? 'ring-2 ring-[var(--gold)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
+                className={`group relative overflow-hidden rounded-xl bg-[var(--primary)] p-4 text-left text-white shadow-[0_6px_18px_rgba(11,110,106,0.16)] zoom-hover hover:shadow-[var(--shadow-card)] sm:p-5 ${activeStat.total ? 'ring-2 ring-[var(--gold)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-[12px] font-medium text-white/85">Total Suggestions</span>
@@ -1703,7 +1703,7 @@ export default function AdminDashboard() {
                 type="button"
                 onClick={() => applyQuickFilter(activeStat.pending ? {} : { status: 'submitted' })}
                 aria-pressed={activeStat.pending}
-                className={`group relative overflow-hidden rounded-xl border border-transparent bg-white p-4 text-left text-[var(--text-primary)] shadow-[0_2px_8px_rgba(30,34,34,0.04)] transition-shadow hover:shadow-[var(--shadow-card)] sm:p-5 ${activeStat.pending ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
+                className={`group relative overflow-hidden rounded-xl border border-transparent bg-white p-4 text-left text-[var(--text-primary)] shadow-[0_2px_8px_rgba(30,34,34,0.04)] zoom-hover hover:shadow-[var(--shadow-card)] sm:p-5 ${activeStat.pending ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-[12px] font-medium text-[var(--text-secondary)]">New / Submitted</span>
@@ -1727,7 +1727,7 @@ export default function AdminDashboard() {
                 type="button"
                 onClick={() => applyQuickFilter(activeStat.review ? {} : { status: 'under_review' })}
                 aria-pressed={activeStat.review}
-                className={`group relative overflow-hidden rounded-xl border border-transparent bg-white p-4 text-left text-[var(--text-primary)] shadow-[0_2px_8px_rgba(30,34,34,0.04)] transition-shadow hover:shadow-[var(--shadow-card)] sm:p-5 ${activeStat.review ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
+                className={`group relative overflow-hidden rounded-xl border border-transparent bg-white p-4 text-left text-[var(--text-primary)] shadow-[0_2px_8px_rgba(30,34,34,0.04)] zoom-hover hover:shadow-[var(--shadow-card)] sm:p-5 ${activeStat.review ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-[12px] font-medium text-[var(--text-secondary)]">Under Review</span>
@@ -1751,7 +1751,7 @@ export default function AdminDashboard() {
                 type="button"
                 onClick={() => applyQuickFilter(activeStat.responded ? {} : { status: 'responded' })}
                 aria-pressed={activeStat.responded}
-                className={`group relative overflow-hidden rounded-xl border border-transparent bg-white p-4 text-left text-[var(--text-primary)] shadow-[0_2px_8px_rgba(30,34,34,0.04)] transition-shadow hover:shadow-[var(--shadow-card)] sm:p-5 ${activeStat.responded ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
+                className={`group relative overflow-hidden rounded-xl border border-transparent bg-white p-4 text-left text-[var(--text-primary)] shadow-[0_2px_8px_rgba(30,34,34,0.04)] zoom-hover hover:shadow-[var(--shadow-card)] sm:p-5 ${activeStat.responded ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--page-bg)]' : ''} ${FOCUS_RING}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-[12px] font-medium text-[var(--text-secondary)]">Responded / Closed</span>
@@ -1850,7 +1850,7 @@ export default function AdminDashboard() {
                           type="button"
                           onClick={closeSuggestion}
                           aria-label="Close suggestion details"
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] zoom-hover hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
                         >
                           <X className="h-5 w-5" aria-hidden="true" />
                         </button>
@@ -1948,7 +1948,7 @@ export default function AdminDashboard() {
                                 type="button"
                                 onClick={() => setConversationExpanded((value) => !value)}
                                 aria-expanded={conversationExpanded}
-                                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-light)] bg-[var(--surface)] px-3 py-1 text-[11px] font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] ${FOCUS_RING}`}
+                                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-light)] bg-[var(--surface)] px-3 py-1 text-[11px] font-semibold text-[var(--text-secondary)] zoom-hover hover:bg-[var(--surface-muted)] ${FOCUS_RING}`}
                               >
                                 {conversationExpanded ? 'Show recent' : 'View all'}
                                 <ListFilter className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2021,7 +2021,7 @@ export default function AdminDashboard() {
                                 aria-pressed={s.priority}
                                 aria-label={s.priority ? 'Remove high priority' : 'Mark as high priority'}
                                 title={s.priority ? 'Remove high priority' : 'Mark as high priority'}
-                                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition disabled:opacity-60 ${s.priority ? 'border-[var(--gold)] bg-[var(--gold-soft)] text-[var(--gold-ink)]' : 'border-[var(--border-light)] bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--gold-ink)]'} ${FOCUS_RING}`}
+                                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border zoom-hover disabled:opacity-60 ${s.priority ? 'border-[var(--gold)] bg-[var(--gold-soft)] text-[var(--gold-ink)]' : 'border-[var(--border-light)] bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--gold-ink)]'} ${FOCUS_RING}`}
                               >
                                 <Star className={`h-5 w-5 ${s.priority ? 'fill-current' : ''}`} aria-hidden="true" />
                               </button>
@@ -2066,7 +2066,7 @@ export default function AdminDashboard() {
                     onClick={closeCategories}
                     aria-label="Close manage categories"
                     title="Close manage categories"
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] zoom-hover hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -2223,7 +2223,7 @@ export default function AdminDashboard() {
                     onClick={closeAdmins}
                     aria-label="Close manage admins"
                     title="Close manage admins"
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] zoom-hover hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>

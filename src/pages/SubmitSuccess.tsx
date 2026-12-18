@@ -119,7 +119,7 @@ export default function SubmitSuccess() {
               onClick={copyToClipboard}
               aria-label="Copy reference number"
               title="Copy to clipboard"
-              className="neu-icon flex h-9 w-9 items-center justify-center rounded-xl text-[color:var(--text-secondary)] transition hover:text-[color:var(--accent-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
+              className="neu-icon zoom-hover flex h-9 w-9 items-center justify-center rounded-xl text-[color:var(--text-secondary)] hover:text-[color:var(--accent-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
             >
               <Copy className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -146,7 +146,7 @@ export default function SubmitSuccess() {
         <div className="grid gap-3 sm:grid-cols-2">
           <Link
             to={`/track?ref=${encodeURIComponent(submission.referenceNumber)}`}
-            className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 transition hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)] sm:col-span-2"
+            className="neu-panel-sm zoom-card group flex min-w-0 items-center gap-3 p-3.5 hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)] sm:col-span-2"
           >
             <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
               <Search className="h-4 w-4" aria-hidden="true" />
@@ -166,7 +166,7 @@ export default function SubmitSuccess() {
           </Link>
           <Link
             to="/submit"
-            className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 transition hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
+            className="neu-panel-sm zoom-card group flex min-w-0 items-center gap-3 p-3.5 hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
           >
             <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[color:var(--accent-ink)]">
               <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
@@ -183,7 +183,7 @@ export default function SubmitSuccess() {
           </Link>
           <Link
             to="/"
-            className="neu-panel-sm group flex min-w-0 items-center gap-3 p-3.5 transition hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
+            className="neu-panel-sm zoom-card group flex min-w-0 items-center gap-3 p-3.5 hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)]"
           >
             <span className="neu-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[color:var(--text-primary)]">
               <House className="h-4 w-4" aria-hidden="true" />

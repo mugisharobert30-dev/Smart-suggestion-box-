@@ -23,7 +23,7 @@ function StatusPill({ status }: { status: string }) {
 
 function SuggestionCard({ suggestion, categoryLabel }: { suggestion: MySuggestion; categoryLabel: string }) {
   return (
-    <article className="group flex flex-col gap-3 rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)] transition-all duration-150 hover:border-[var(--accent-border)] hover:shadow-[var(--shadow-card)] sm:p-5">
+    <article className="suggestion-card group flex flex-col gap-3 rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)] hover:border-[var(--accent-border)] hover:shadow-[var(--shadow-card)] sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="break-words text-[15px] font-semibold leading-snug text-[var(--text-primary)]">

@@ -124,7 +124,7 @@ export default function AssistantDashboard() {
             <div className="border-b border-[var(--border-light)] px-4 py-3">
               <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">Assignments ({suggestions.length})</p>
             </div>
-            <div className="max-h-[70vh] overflow-y-auto">
+            <div className="max-h-[70vh] overflow-y-auto px-1">
               {suggestions.length === 0 ? (
                 <div className="px-4 py-10 text-center text-sm text-[var(--text-secondary)]">
                   <ClipboardList className="mx-auto mb-2 h-8 w-8 text-[var(--text-muted)]" />
@@ -135,7 +135,7 @@ export default function AssistantDashboard() {
                   key={s.id}
                   type="button"
                   onClick={() => setSelectedId(s.id)}
-                  className={`w-full border-b border-[var(--border-light)] px-4 py-3 text-left transition hover:bg-[var(--surface-muted)] ${selectedId === s.id ? 'bg-[var(--gold-soft)]' : ''}`}
+                  className={`suggestion-card w-full border-b border-[var(--border-light)] px-3 py-3 text-left hover:bg-[var(--surface-muted)] ${selectedId === s.id ? 'bg-[var(--gold-soft)]' : ''}`}
                 >
                   <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{s.title}</p>
                   <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{s.reference_number} ? {s.status.replace('_', ' ')}</p>
@@ -144,7 +144,7 @@ export default function AssistantDashboard() {
             </div>
           </div>
 
-          <div className="card">
+          <div className="card zoom-card">
             {!selected ? (
               <p className="text-sm text-[var(--text-secondary)]">Select an assigned suggestion to view details.</p>
             ) : (

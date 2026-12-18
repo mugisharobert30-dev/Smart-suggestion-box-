@@ -125,7 +125,7 @@ export default function StaffWorkspace() {
   }
 
   const renderSearchCard = () => (
-    <section className="card flex flex-col gap-4 p-5 sm:p-6">
+    <section className="card zoom-card flex flex-col gap-4 p-5 sm:p-6">
       <div className="flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--accent-ink)]">
           <Search className="h-5 w-5" aria-hidden="true" />
@@ -174,7 +174,7 @@ export default function StaffWorkspace() {
   )
 
   const renderInfoCard = () => (
-    <section className="flex flex-col gap-4 rounded-2xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-5 sm:p-6">
+    <section className="zoom-card flex flex-col gap-4 rounded-2xl border border-[var(--border-light)] bg-[var(--surface-muted)] p-5 sm:p-6">
       <div>
         <h2 className="text-base font-semibold text-[var(--text-primary)]">What you can do here</h2>
         <p className="mt-0.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
@@ -208,7 +208,7 @@ export default function StaffWorkspace() {
   const renderDetails = (s: TrackedSuggestion) => {
     const steps = getProgressSteps(s.status as SuggestionStatus, s.closed_at)
     return (
-      <section className="card flex flex-col gap-5 p-5 sm:p-6">
+      <section className="card zoom-card flex flex-col gap-5 p-5 sm:p-6">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">Suggestion details</p>
           <h2 className="mt-1.5 break-words text-lg font-semibold leading-snug text-[var(--text-primary)] [overflow-wrap:anywhere]">
@@ -363,7 +363,7 @@ export default function StaffWorkspace() {
   }
 
   const renderConversation = (s: TrackedSuggestion) => (
-    <section className="card flex min-h-0 flex-col overflow-hidden p-0">
+    <section className="card zoom-card flex min-h-0 flex-col overflow-hidden p-0">
       <div className="flex shrink-0 items-center gap-2.5 border-b border-[var(--border-light)] px-4 py-3 sm:px-5">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--accent-ink)]">
           <MessageSquare className="h-4 w-4" aria-hidden="true" />
