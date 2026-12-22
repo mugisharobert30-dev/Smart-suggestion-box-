@@ -111,6 +111,8 @@ export default function AdminDashboard() {
   const [showDetailModal, setShowDetailModal] = useState(false)
   const [responseText, setResponseText] = useState('')
   const [pendingStatus, setPendingStatus] = useState<SuggestionStatus | ''>('')
+  const [hoveredStatus, setHoveredStatus] = useState<SuggestionStatus | ''>('')
+  const [pendingAssignee, setPendingAssignee] = useState('')
   const [responses, setResponses] = useState<Response[]>([])
   const [responsesLoading, setResponsesLoading] = useState(false)
   const [updating, setUpdating] = useState(false)
@@ -717,8 +719,10 @@ export default function AdminDashboard() {
       if (successMessage) showToast(successMessage, 'success')
       fetchSuggestions()
       fetchStats()
+      return true
     } catch (error) {
       showToast(getErrorMessage(error, 'Unable to update the suggestion.'), 'error')
+      return false
     } finally {
       setUpdating(false)
     }
@@ -915,10 +919,18 @@ export default function AdminDashboard() {
     setSelectedSuggestion(null)
     setResponseText('')
     setPendingStatus('')
+    setHoveredStatus('')
+    setPendingAssignee('')
     setShowDetailModal(false)
     setDescExpanded(false)
     setConversationExpanded(false)
   }
+
+  useEffect(() => {
+    if (!showDetailModal || !selectedSuggestion) return
+    setPendingAssignee(selectedSuggestion.assigned_to || '')
+    setHoveredStatus('')
+  }, [showDetailModal, selectedSuggestion])
 
   const requestedReference = (searchParams.get('ref') || '').trim()
 
@@ -1811,6 +1823,317 @@ export default function AdminDashboard() {
             const closeDesc = () => {
               setDescExpanded(false)
               requestAnimationFrame(() => descToggleRef.current?.focus())
+            }
+            if (isManagementRole(role)) {
+              const isDecision = pendingStatus === 'accepted' || pendingStatus === 'rejected'
+              const needsReason = isDecision && !responseText.trim()
+              const assignmentChanged = canChangeAssignee && pendingAssignee !== (s.assigned_to || '')
+              const canConfirm = (Boolean(pendingStatus) || assignmentChanged) && !needsReason
+              const visibleResponses = conversationExpanded || responses.length <= 3 ? responses : responses.slice(-3)
+              const handleConfirm = async () => {
+                if (updating || !canConfirm) return
+                if (assignmentChanged) {
+                  const updated = await updateSuggestion(s.id, { assigned_to: pendingAssignee || null })
+                  if (!updated) return
+                }
+                if (pendingStatus) {
+                  await submitResponse(pendingStatus)
+                } else if (assignmentChanged) {
+                  showToast('Assignment updated.', 'success')
+                }
+              }
+              const formatStamp = (value: string) =>
+                new Date(value).toLocaleString('en-GB', {
+                  day: '2-digit',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: true
+                })
+              const recipientStatusOptions: { value: SuggestionStatus; label: string; tone: string }[] = [
+                { value: 'under_review', label: 'Under review', tone: 'bg-[#F29122]' },
+                { value: 'in_progress', label: 'In progress', tone: 'bg-[#2196D2]' },
+                { value: 'accepted', label: 'Accepted', tone: 'bg-[#18D98A]' },
+                { value: 'rejected', label: 'Rejected', tone: 'bg-[#D9272E]' }
+              ]
+              const confirmHoverTone =
+                pendingStatus === 'under_review' ? 'hover:bg-[#F29122]' :
+                pendingStatus === 'in_progress' ? 'hover:bg-[#2196D2]' :
+                pendingStatus === 'accepted' ? 'hover:bg-[#18D98A]' :
+                pendingStatus === 'rejected' ? 'hover:bg-[#D9272E]' : 'hover:brightness-95'
+              const hoveredStatusTone = hoveredStatus
+                ? (recipientStatusOptions.find(option => option.value === hoveredStatus)?.tone || '')
+                : ''
+              return (
+                <div
+                  className="modal-backdrop bg-[rgba(18,25,25,0.62)]"
+                  onClick={(event) => {
+                    if (event.target === event.currentTarget) closeSuggestion()
+                  }}
+                >
+                  <div
+                    className="relative flex h-[min(94vh,980px)] w-full max-w-[1180px] flex-col overflow-hidden rounded-[22px] bg-[#478F8C] p-2 shadow-[0_28px_80px_rgba(0,0,0,0.38)] sm:rounded-[26px] sm:p-2.5"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="suggestion-detail-title"
+                  >
+                    <header className="relative flex h-auto min-h-[108px] shrink-0 items-start justify-between gap-3 rounded-[18px] bg-white px-4 py-4 text-left sm:gap-5 sm:px-6 sm:py-5 lg:h-[17%]">
+                      <div className="flex min-w-0 flex-1 flex-col self-stretch">
+                        <h2
+                          id="suggestion-detail-title"
+                          className="line-clamp-2 break-words text-left text-[20px] font-bold leading-tight tracking-[-0.01em] text-[#252525] [overflow-wrap:anywhere] sm:text-[24px]"
+                        >
+                          {s.title || 'Suggestion Title and Details'}
+                        </h2>
+                        <p className="mt-1 text-[11px] font-normal tracking-[0.02em] text-[#596464] sm:text-[12px]">
+                          {s.reference_number}
+                        </p>
+                        <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-1 pt-3 text-[10.5px] leading-snug text-[#596464] sm:text-[11px]">
+                          <span>
+                            Submitted by
+                            <strong className="ml-1 font-semibold text-[#252525]">{s.anonymous ? 'Anonymous' : (s.submitter_name || 'Named staff')}</strong>
+                          </span>
+                          <span>{formatDate(s.created_at)}</span>
+                          <span>{categoryLabels[s.category] || 'Other'}</span>
+                          <span>
+                            Routed to
+                            <strong className="ml-1 font-semibold text-[#252525]">{getDirectedNames(s.directed_to)}</strong>
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-start gap-2">
+                        <span className="whitespace-nowrap pt-0.5 text-[11px] font-normal text-[#252525]">
+                          {STATUS_LABELS[s.status]}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={closeSuggestion}
+                          aria-label="Close suggestion details"
+                          className={`flex h-7 w-7 items-center justify-center rounded-full text-[#A8A8A8] transition hover:bg-[#F1F1F1] hover:text-[#333333] ${FOCUS_RING}`}
+                        >
+                          <X className="h-[18px] w-[18px]" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </header>
+
+                    <div className="chat-scroll mt-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
+                      <section className="relative flex h-[clamp(150px,34vh,240px)] shrink-0 flex-col overflow-hidden rounded-t-[18px] rounded-br-[18px] bg-white lg:h-[clamp(150px,48%,390px)]">
+                        <div className="relative flex shrink-0 items-center justify-start px-5 pb-2 pt-5 sm:px-12 sm:pt-12">
+                          <h3 className="text-left text-[20px] font-semibold leading-tight text-[#252525] sm:text-[24px]">
+                            Full Suggestion Description
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (updating) return
+                              const next = !s.priority
+                              void updateSuggestion(s.id, { priority: next }, next ? 'Marked as high priority.' : 'Priority flag removed.')
+                            }}
+                            disabled={updating}
+                            aria-pressed={s.priority}
+                            aria-label={s.priority ? 'Remove high priority' : 'Mark as high priority'}
+                            title={s.priority ? 'Remove high priority' : 'Mark as high priority'}
+                            className={`absolute right-4 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-[#F4F4F4] disabled:opacity-60 ${FOCUS_RING}`}
+                          >
+                            <Star
+                              className={`h-7 w-7 ${s.priority ? 'fill-[#478F8C] text-[#478F8C]' : 'fill-[#DADADA] text-[#DADADA]'}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </div>
+                        <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-5 pb-4 sm:px-12">
+                          <p className="max-w-[920px] whitespace-pre-wrap break-words text-left text-[13px] leading-relaxed text-[#252525] [overflow-wrap:anywhere] sm:text-[14px]">
+                            {desc || 'No description provided.'}
+                          </p>
+                          {s.resolution_summary && (
+                            <p className="mt-4 max-w-[820px] rounded-xl border border-[#DDE6E6] bg-[#F4F8F8] px-4 py-2 text-[11.5px] leading-relaxed text-[#4E5D5D]">
+                              <span className="font-semibold text-[#478F8C]">Resolution summary: </span>
+                              {s.resolution_summary}
+                            </p>
+                          )}
+                        </div>
+                      </section>
+
+                      <div className="grid min-h-0 flex-1 grid-cols-1 bg-[#478F8C] lg:grid-cols-[minmax(0,67fr)_minmax(290px,33fr)] lg:overflow-hidden">
+                        <section className="flex min-h-0 flex-col overflow-hidden rounded-b-[18px] bg-white px-4 pb-4 pt-4 sm:px-6 sm:pt-5">
+                          <div className="flex shrink-0 items-center justify-between gap-3">
+                            <h3 className="text-[18px] font-semibold text-[#252525] sm:text-[21px]">Conversation History</h3>
+                            {responses.length > 3 && (
+                              <button
+                                type="button"
+                                onClick={() => setConversationExpanded((value) => !value)}
+                                aria-expanded={conversationExpanded}
+                                className={`text-[11px] font-semibold text-[#478F8C] transition hover:underline ${FOCUS_RING}`}
+                              >
+                                {conversationExpanded ? 'Show recent' : `View all (${responses.length})`}
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="chat-scroll mt-2.5 max-h-[270px] min-h-[130px] flex-1 space-y-2.5 overflow-y-auto pr-1 lg:max-h-none">
+                              {responsesLoading ? (
+                                <div className="flex items-center gap-3">
+                                  <span className="h-5 w-5 shrink-0 rounded-full bg-[#478F8C]" aria-hidden="true" />
+                                  <div className="flex h-11 flex-1 items-center gap-2 rounded-full bg-[#478F8C] px-5 text-[12px] font-medium text-white">
+                                    <span className="spinner" aria-hidden="true" />
+                                    Loading conversation...
+                                  </div>
+                                </div>
+                              ) : visibleResponses.length === 0 ? (
+                                <div className="flex items-center gap-3">
+                                  <span className="h-5 w-5 shrink-0 rounded-full bg-[#478F8C]" aria-hidden="true" />
+                                  <div className="flex min-h-[44px] flex-1 items-center rounded-full bg-[#478F8C] px-5 py-2.5 text-[12.5px] font-medium text-white">
+                                    No conversation history yet.
+                                  </div>
+                                </div>
+                              ) : (
+                                visibleResponses.map((response) => {
+                                  const isStaff = response.author_role === 'staff' || (!response.author_role && !response.admin_id)
+                                  const name = isStaff
+                                    ? (s.anonymous ? 'Anonymous' : (s.submitter_name || 'Staff'))
+                                    : 'Management'
+                                  const tone = isStaff ? 'bg-[#91A92A]' : 'bg-[#478F8C]'
+                                  return (
+                                    <div key={response.id} className="flex items-start gap-3">
+                                      <span
+                                        className={`mt-1.5 h-4 w-4 shrink-0 rounded-full ${tone}`}
+                                        aria-hidden="true"
+                                      />
+                                      <div className={`min-w-0 flex-1 rounded-[20px] px-4 py-2 text-white sm:px-5 ${tone}`}>
+                                        <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[10px] font-semibold text-white/85">
+                                          <span>{name}</span>
+                                          <span className="font-normal text-white/75">{formatStamp(response.created_at)}</span>
+                                        </p>
+                                        <p className="mt-0.5 whitespace-pre-wrap break-words text-[12.5px] leading-snug [overflow-wrap:anywhere]">
+                                          {response.response_text}
+                                        </p>
+                                      </div>
+                                    </div>
+                                  )
+                                })
+                              )}
+                            </div>
+
+                            {isClosed ? (
+                              <p className="mt-3 flex h-[38px] shrink-0 items-center rounded-full bg-[#DADADA] px-5 text-[12px] font-medium text-[#666666]">
+                                This conversation is closed and read-only.
+                              </p>
+                            ) : (
+                              <div className="mt-3 flex shrink-0 items-stretch gap-3">
+                                <textarea
+                                  id="recipient-modal-response"
+                                  value={responseText}
+                                  onChange={(e) => setResponseText(e.target.value)}
+                                  rows={1}
+                                  placeholder="Write your response..."
+                                  aria-label="Write a response to the staff member"
+                                  className="chat-scroll h-[38px] min-h-[38px] flex-1 resize-none overflow-y-auto rounded-[19px] border-0 bg-[#DADADA] px-5 py-2.5 text-[12.5px] leading-snug text-[#1F1F1F] placeholder:text-[#777777] focus:outline-none focus:ring-2 focus:ring-[#59B5E9]"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => void submitResponse('')}
+                                  disabled={updating || !responseText.trim()}
+                                  aria-busy={updating}
+                                  className={`inline-flex h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-[19px] bg-[#59B5E9] px-7 text-[13px] font-medium text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                                >
+                                  {updating ? <span className="spinner" aria-hidden="true" /> : 'Send'}
+                                </button>
+                              </div>
+                            )}
+                        </section>
+
+                        <div className="flex min-h-0 flex-col bg-[#478F8C] pl-1.5 pt-1.5 lg:pl-2 lg:pt-2">
+                          <section className="flex min-h-0 w-full flex-col items-center overflow-y-auto rounded-[16px] bg-white px-4 py-4 sm:px-5 sm:py-5 lg:h-full">
+                            <h3 className="shrink-0 text-center text-[20px] font-extrabold uppercase leading-none tracking-[0.02em] text-[#478F8C] sm:text-[23px]">
+                              Action
+                            </h3>
+
+                            <div className="mt-4 w-full max-w-[200px] shrink-0 sm:mt-5">
+                              <label htmlFor="recipient-modal-assignee" className="sr-only">Assign your assistant</label>
+                              <div className="relative">
+                                <select
+                                  id="recipient-modal-assignee"
+                                  value={pendingAssignee}
+                                  onChange={(e) => setPendingAssignee(e.target.value)}
+                                  disabled={updating || !canChangeAssignee}
+                                  className="h-[32px] w-full appearance-none rounded-[10px] border border-[#478F8C] bg-[#478F8C] pl-3 pr-9 text-[12px] font-medium text-white outline-none transition focus:ring-2 focus:ring-[#59B5E9] disabled:cursor-not-allowed disabled:opacity-70"
+                                >
+                                  <option value="">Assign your assistant</option>
+                                  {assigneeOptionsFor(s.assigned_to).map(admin => (
+                                    <option key={admin.user_id} value={admin.user_id}>
+                                      {admin.display_name || admin.user_id.slice(0, 8)}
+                                    </option>
+                                  ))}
+                                </select>
+                                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-[15px] w-[15px] -translate-y-1/2 text-white" aria-hidden="true" />
+                              </div>
+                              {!canChangeAssignee && (
+                                  <p className="mt-1 max-w-[200px] text-center text-[9.5px] leading-snug text-[#8A8A8A]">
+                                  Assistant assignment requires permission from an admin.
+                                </p>
+                              )}
+                            </div>
+
+                            {isClosed ? (
+                              <button
+                                type="button"
+                                onClick={() => void reopenSuggestion()}
+                                disabled={updating}
+                                className={`mt-5 inline-flex h-[34px] w-full max-w-[165px] shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-[#59B5E9] text-[13px] font-medium text-white transition hover:brightness-95 disabled:opacity-50 ${FOCUS_RING}`}
+                              >
+                                {updating ? 'Reopening...' : 'Reopen Suggestion'}
+                              </button>
+                            ) : (
+                              <>
+                                <p className="mt-4 shrink-0 text-center text-[14px] font-normal text-[#252525] sm:mt-5">Status</p>
+                                <div className="mt-2 grid w-full max-w-[310px] shrink-0 grid-cols-2 gap-x-4 gap-y-2.5">
+                                  {recipientStatusOptions.map(option => (
+                                    <button
+                                      key={option.value}
+                                      type="button"
+                                      onClick={() => setPendingStatus(option.value)}
+                                      onMouseEnter={() => setHoveredStatus(option.value)}
+                                      onMouseLeave={() => setHoveredStatus('')}
+                                      onFocus={() => setHoveredStatus(option.value)}
+                                      onBlur={() => setHoveredStatus('')}
+                                      disabled={updating}
+                                      aria-pressed={pendingStatus === option.value}
+                                      className={`h-[30px] rounded-[8px] px-2 text-[11.5px] font-medium text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[12px] ${option.tone} ${pendingStatus === option.value ? 'ring-2 ring-[#478F8C] ring-offset-2 ring-offset-white' : ''} ${FOCUS_RING}`}
+                                    >
+                                      {option.label}
+                                    </button>
+                                  ))}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleConfirm()}
+                                  disabled={updating || !canConfirm}
+                                  className={`mt-3 inline-flex h-[32px] w-full max-w-[165px] shrink-0 items-center justify-center gap-1.5 rounded-[8px] text-[13px] font-medium transition-colors disabled:cursor-not-allowed ${
+                                    hoveredStatusTone
+                                      ? `${hoveredStatusTone} text-white`
+                                      : canConfirm
+                                        ? `bg-[#59B5E9] text-white ${confirmHoverTone}`
+                                        : pendingStatus
+                                          ? `bg-[#E3E8EC] text-[#98A2A8] ${confirmHoverTone} hover:text-white`
+                                          : 'bg-[#E3E8EC] text-[#98A2A8]'
+                                  } ${FOCUS_RING}`}
+                                >
+                                  {updating ? 'Confirming...' : 'Confirm'}
+                                </button>
+                                {needsReason && (
+                                  <p className="mt-2 max-w-[230px] text-center text-[10px] leading-snug text-[#8A8A8A]">
+                                    Add an explanation in the response box before confirming this decision.
+                                  </p>
+                                )}
+                              </>
+                            )}
+                          </section>
+                        </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+              )
             }
             return (
               <div
