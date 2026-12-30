@@ -1,14 +1,14 @@
-﻿import { useCallback, useEffect, useRef, useState } from 'react'
+﻿import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   LogOut, Filter, Search, Download, MessageSquare,
   Clock, CheckCircle, AlertCircle, XCircle, Star,
   UserPlus, Users, Pencil, Trash2, ShieldCheck, Eye, EyeOff,
-  ArrowLeft, Menu, X, UserRound, Send,
-  Activity, Moon, Sun, Tag, CalendarDays, FileText,
-  ChevronDown, ChevronUp, LayoutGrid,
-  Monitor, Building2, BarChart3,
-  Lightbulb, ListFilter, Settings
+  ArrowLeft, Menu, X, UserRound,
+  Activity, Moon, Sun, Tag,
+  ChevronDown, LayoutGrid,
+  Monitor, Building2, BarChart3, MessagesSquare, MoreHorizontal, List,
+  Check, Send
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { formatDate, isAdminRole, isManagementRole, isRecipientRole } from '../utils/helpers'
@@ -66,6 +66,34 @@ const STATUS_PILL_TONES: Record<string, string> = {
   rejected: 'bg-[var(--status-rejected-bg)] text-[var(--status-rejected-ink)]'
 }
 
+const ACTION_STATUS_OPTIONS: Array<{ value: SuggestionStatus; label: string; color: string }> = [
+  { value: 'under_review', label: 'Under review', color: '#ED8F24' },
+  { value: 'in_progress', label: 'In progress', color: '#1A90DA' },
+  { value: 'accepted', label: 'Accepted', color: '#17EE86' },
+  { value: 'rejected', label: 'Rejected', color: '#DA2424' }
+]
+
+const REVIEW_STATUS_LABELS: Record<SuggestionStatus, string> = {
+  submitted: 'Submitted',
+  under_review: 'Under review',
+  in_progress: 'In progress',
+  accepted: 'Accepted',
+  rejected: 'Rejected'
+}
+
+const RECENT_CHAT_COUNT = 2
+
+function formatReviewTimestamp(value: string) {
+  return new Date(value).toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true
+  }).replace(/\s(?=[AP]M$)/, '')
+}
+
 function getErrorMessage(error: unknown, fallback: string) {
   if (error && typeof error === 'object' && 'message' in error) {
     const message = (error as { message?: unknown }).message
@@ -109,15 +137,19 @@ export default function AdminDashboard() {
   })
   const [selectedSuggestion, setSelectedSuggestion] = useState<Suggestion | null>(null)
   const [showDetailModal, setShowDetailModal] = useState(false)
+  const [showAllChat, setShowAllChat] = useState(false)
+  const [assignMenuOpen, setAssignMenuOpen] = useState(false)
+  const [assignActiveIndex, setAssignActiveIndex] = useState(-1)
+  const assignDropdownRef = useRef<HTMLDivElement>(null)
+  const assignTriggerRef = useRef<HTMLButtonElement>(null)
+  const assignOptionRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const assignMenuOpenRef = useRef(false)
   const [responseText, setResponseText] = useState('')
   const [pendingStatus, setPendingStatus] = useState<SuggestionStatus | ''>('')
+  const [pendingAssignee, setPendingAssignee] = useState('')
   const [responses, setResponses] = useState<Response[]>([])
   const [responsesLoading, setResponsesLoading] = useState(false)
   const [updating, setUpdating] = useState(false)
-  const [descExpanded, setDescExpanded] = useState(false)
-  const [conversationExpanded, setConversationExpanded] = useState(false)
-  const descToggleRef = useRef<HTMLButtonElement>(null)
-  const descCloseRef = useRef<HTMLButtonElement>(null)
   const [stats, setStats] = useState({
     total: 0,
     pending: 0,
@@ -137,6 +169,7 @@ export default function AdminDashboard() {
   const [editingAdmin, setEditingAdmin] = useState<AdminProfile | null>(null)
   const [adminEditForm, setAdminEditForm] = useState({ displayName: '', role: 'recipient', password: '', canAssign: false, recipientId: '' })
   const adminsDialogRef = useRef<HTMLDivElement>(null)
+  const detailDialogRef = useRef<HTMLDivElement>(null)
   const [showCategories, setShowCategories] = useState(false)
   const [newCategoryLabel, setNewCategoryLabel] = useState('')
   const [categorySaving, setCategorySaving] = useState(false)
@@ -157,6 +190,13 @@ export default function AdminDashboard() {
     } catch {}
     return window.matchMedia('(prefers-color-scheme: dark)').matches
   })
+
+  const closeAssignMenu = useCallback((restoreFocus = false) => {
+    assignMenuOpenRef.current = false
+    setAssignMenuOpen(false)
+    setAssignActiveIndex(-1)
+    if (restoreFocus) requestAnimationFrame(() => assignTriggerRef.current?.focus())
+  }, [])
 
   useEffect(() => {
     const theme = darkMode ? 'dark' : 'light'
@@ -197,6 +237,80 @@ export default function AdminDashboard() {
       setResponses([])
     }
   }, [selectedSuggestion?.id])
+
+  useEffect(() => {
+    setPendingAssignee(selectedSuggestion?.assigned_to || '')
+  }, [selectedSuggestion?.id, selectedSuggestion?.assigned_to])
+
+  useEffect(() => {
+    if (!assignMenuOpen) return
+    const handlePointerDown = (event: MouseEvent) => {
+      if (assignDropdownRef.current && !assignDropdownRef.current.contains(event.target as Node)) {
+        closeAssignMenu()
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    return () => document.removeEventListener('mousedown', handlePointerDown)
+  }, [assignMenuOpen, closeAssignMenu])
+
+  useEffect(() => {
+    if (!assignMenuOpen || assignActiveIndex < 0) return
+    assignOptionRefs.current[assignActiveIndex]?.focus({ preventScroll: true })
+  }, [assignMenuOpen, assignActiveIndex])
+
+  useEffect(() => {
+    if (!showDetailModal) return
+    const previouslyFocused = document.activeElement as HTMLElement | null
+    const bodyOverflow = document.body.style.overflow
+    const htmlOverflow = document.documentElement.style.overflow
+    document.body.style.overflow = 'hidden'
+    document.documentElement.style.overflow = 'hidden'
+
+    const getFocusable = () =>
+      Array.from(
+        detailDialogRef.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+        ) || []
+      )
+
+    requestAnimationFrame(() => getFocusable()[0]?.focus())
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (assignMenuOpenRef.current) {
+          closeAssignMenu(true)
+          return
+        }
+        setSelectedSuggestion(null)
+        setResponseText('')
+        setPendingStatus('')
+        setPendingAssignee('')
+        setShowDetailModal(false)
+        return
+      }
+      if (event.key !== 'Tab') return
+      const focusable = getFocusable()
+      if (focusable.length === 0) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = bodyOverflow
+      document.documentElement.style.overflow = htmlOverflow
+      previouslyFocused?.focus()
+    }
+  }, [showDetailModal, closeAssignMenu])
 
   useEffect(() => {
     if (!selectedSuggestion || selectedSuggestion.closed_at) return
@@ -696,19 +810,48 @@ export default function AdminDashboard() {
     suggestionId: string,
     updates: Partial<Suggestion>,
     successMessage?: string
-  ) => {
+  ): Promise<boolean> => {
     setUpdating(true)
     try {
       const hasPriority = Object.prototype.hasOwnProperty.call(updates, 'priority')
       const hasAssignment = Object.prototype.hasOwnProperty.call(updates, 'assigned_to')
-      const { error } = await supabase.rpc('management_update_suggestion', {
+      const priority = hasPriority ? updates.priority ?? null : null
+      const assignedTo = hasAssignment ? updates.assigned_to ?? null : null
+      const clearingAssignment = hasAssignment && !assignedTo
+      const { error: rpcError } = await supabase.rpc('management_update_suggestion', {
         p_suggestion_id: suggestionId,
-        p_priority: hasPriority ? updates.priority ?? null : null,
-        p_assigned_to: hasAssignment ? updates.assigned_to ?? null : null,
-        p_clear_assignment: hasAssignment && !updates.assigned_to
+        p_priority: priority,
+        p_assigned_to: assignedTo,
+        p_clear_assignment: clearingAssignment
       })
 
-      if (error) throw error
+      let updateError = rpcError
+      if (updateError && clearingAssignment) {
+        const { error: clearError } = await supabase
+          .from('suggestions')
+          .update({ assigned_to: null, assigned_at: null, assigned_by: null })
+          .eq('id', suggestionId)
+        if (!clearError) updateError = null
+      }
+      if (updateError && !clearingAssignment) {
+        const { error: legacyError } = await supabase.rpc('management_update_suggestion', {
+          p_suggestion_id: suggestionId,
+          p_status: null,
+          p_priority: priority,
+          p_assigned_to: assignedTo
+        })
+        if (!legacyError) updateError = null
+        else if (hasPriority && !hasAssignment) {
+          const { error: directError } = await supabase
+            .from('suggestions')
+            .update({ priority })
+            .eq('id', suggestionId)
+          if (!directError) updateError = null
+          else updateError = directError
+        }
+      }
+
+      if (updateError) throw updateError
 
       if (selectedSuggestion?.id === suggestionId) {
         await refreshSelectedSuggestion(suggestionId)
@@ -717,8 +860,10 @@ export default function AdminDashboard() {
       if (successMessage) showToast(successMessage, 'success')
       fetchSuggestions()
       fetchStats()
+      return true
     } catch (error) {
       showToast(getErrorMessage(error, 'Unable to update the suggestion.'), 'error')
+      return false
     } finally {
       setUpdating(false)
     }
@@ -835,20 +980,6 @@ export default function AdminDashboard() {
     }
   }, [user, authError, showToast, dashboardPath])
 
-  useEffect(() => {
-    if (!descExpanded) return
-    requestAnimationFrame(() => descCloseRef.current?.focus())
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        setDescExpanded(false)
-        requestAnimationFrame(() => descToggleRef.current?.focus())
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [descExpanded])
-
   const exportToCSV = () => {
     const headers = ['Reference', 'Title', 'Category', 'Status', 'Assigned To', 'Priority', 'Anonymous', 'Created']
     const rows = suggestions.map(s => [
@@ -906,18 +1037,22 @@ export default function AdminDashboard() {
 
   const openSuggestion = (suggestion: Suggestion) => {
     setSelectedSuggestion(suggestion)
+    setPendingAssignee(suggestion.assigned_to || '')
+    setPendingStatus('')
+    setResponseText('')
+    setShowAllChat(false)
+    closeAssignMenu()
     setShowDetailModal(true)
-    setDescExpanded(false)
-    setConversationExpanded(false)
   }
 
   const closeSuggestion = () => {
     setSelectedSuggestion(null)
     setResponseText('')
     setPendingStatus('')
+    setPendingAssignee('')
+    setShowAllChat(false)
+    closeAssignMenu()
     setShowDetailModal(false)
-    setDescExpanded(false)
-    setConversationExpanded(false)
   }
 
   const requestedReference = (searchParams.get('ref') || '').trim()
@@ -941,13 +1076,18 @@ export default function AdminDashboard() {
       }
 
       setSelectedSuggestion(data as Suggestion)
+      setPendingStatus('')
+      setResponseText('')
+      setShowAllChat(false)
+      closeAssignMenu()
+      setShowDetailModal(true)
     }
 
     void openFromLink()
     return () => {
       active = false
     }
-  }, [requestedReference, user, setSearchParams, showToast])
+  }, [requestedReference, user, setSearchParams, showToast, closeAssignMenu])
 
   const applyWorkspaceFilters = async () => {
     const data = await fetchSuggestions()
@@ -1037,105 +1177,48 @@ export default function AdminDashboard() {
     }
   }
 
-  const renderStatusControls = () => {
-    if (selectedSuggestion?.closed_at) {
-      return (
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={() => void reopenSuggestion()}
-            disabled={updating}
-            className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-light)] bg-[var(--surface)] px-3 py-2 text-[12px] font-semibold text-[var(--text-secondary)] zoom-hover hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] disabled:opacity-50 ${FOCUS_RING}`}
-          >
-            <Activity className="h-4 w-4" aria-hidden="true" />
-            {updating ? 'Reopening...' : 'Reopen Suggestion'}
-          </button>
-        </div>
-      )
-    }
-    const isDecision = pendingStatus === 'accepted' || pendingStatus === 'rejected'
-    const needsReason = isDecision && !responseText.trim()
-    const confirmTone = needsReason || !pendingStatus
-      ? 'border border-[var(--border-light)] bg-[var(--surface-muted)] text-[var(--text-muted)]'
-      : pendingStatus === 'under_review'
-        ? 'bg-[#E2A33C] text-white hover:brightness-95'
-        : pendingStatus === 'in_progress'
-          ? 'bg-[#2B5A8C] text-white hover:brightness-95'
-          : pendingStatus === 'accepted'
-            ? 'bg-[var(--success)] text-white hover:brightness-95'
-            : 'bg-[var(--danger)] text-white hover:brightness-95'
+  const confirmActions = async () => {
+    if (!selectedSuggestion || updating) return
 
-    return (
-      <div className="flex flex-col gap-2">
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setPendingStatus('under_review')}
-            disabled={updating}
-            aria-pressed={pendingStatus === 'under_review'}
-            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#E2A33C] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] zoom-hover hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'under_review' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
-          >
-            <Clock className="h-4 w-4" aria-hidden="true" />
-            Under Review
-          </button>
-          <button
-            type="button"
-            onClick={() => setPendingStatus('in_progress')}
-            disabled={updating}
-            aria-pressed={pendingStatus === 'in_progress'}
-            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#2B5A8C] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] zoom-hover hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'in_progress' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
-          >
-            <Activity className="h-4 w-4" aria-hidden="true" />
-            In Progress
-          </button>
-          <button
-            type="button"
-            onClick={() => setPendingStatus('accepted')}
-            disabled={updating}
-            aria-pressed={pendingStatus === 'accepted'}
-            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--success)] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] zoom-hover hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'accepted' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
-          >
-            <CheckCircle className="h-4 w-4" aria-hidden="true" />
-            Accept Suggestion
-          </button>
-          <button
-            type="button"
-            onClick={() => setPendingStatus('rejected')}
-            disabled={updating}
-            aria-pressed={pendingStatus === 'rejected'}
-            className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--danger)] px-2.5 py-2 text-[12px] font-semibold text-white shadow-[var(--shadow-soft)] zoom-hover hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${pendingStatus === 'rejected' ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface)]' : ''} ${FOCUS_RING}`}
-          >
-            <XCircle className="h-4 w-4" aria-hidden="true" />
-            Reject
-          </button>
-        </div>
-        <button
-          type="button"
-          onClick={() => void submitResponse(pendingStatus)}
-          disabled={updating || !pendingStatus || needsReason}
-          className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px] font-semibold shadow-[var(--shadow-soft)] zoom-hover disabled:cursor-not-allowed ${updating ? 'opacity-60' : ''} ${confirmTone} ${FOCUS_RING}`}
-        >
-          <CheckCircle className="h-4 w-4" aria-hidden="true" />
-          {updating ? 'Confirming...' : 'Confirm'}
-        </button>
-        {needsReason && (
-          <p className="text-[11px] leading-snug text-[var(--text-muted)]">
-            Add an explanation in the response box before confirming this decision.
-          </p>
-        )}
-      </div>
-    )
+    const assignmentChanged = pendingAssignee !== (selectedSuggestion.assigned_to || '')
+    if (!assignmentChanged && !pendingStatus) return
+
+    const isDecision = pendingStatus === 'accepted' || pendingStatus === 'rejected'
+    if (isDecision && !responseText.trim()) {
+      showToast('Add an explanation before accepting or rejecting.', 'error')
+      return
+    }
+
+    if (assignmentChanged) {
+      if (!canChangeAssignee) {
+        showToast('Ask an admin/superadmin to allow assistant assignment for your recipient account.', 'error')
+        return
+      }
+      const saved = await updateSuggestion(
+        selectedSuggestion.id,
+        { assigned_to: pendingAssignee || null },
+        pendingAssignee ? 'Suggestion reassigned.' : 'Assignment cleared.'
+      )
+      if (!saved) return
+    }
+
+    if (pendingStatus) {
+      await submitResponse(pendingStatus)
+    }
   }
 
   const renderComposer = (idPrefix: string) => (
-    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
+    <div className="rv-composer">
+      <label htmlFor={`management-reply-${idPrefix}`} className="sr-only">
+        Write a response to the staff member
+      </label>
       <textarea
         id={`management-reply-${idPrefix}`}
         value={responseText}
         onChange={(e) => setResponseText(e.target.value)}
-        rows={3}
-        className="min-h-[78px] flex-1 resize-none rounded-xl border border-[var(--border-light)] bg-[var(--surface)] px-3.5 py-3 text-[12.5px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)] focus:outline-none"
-        placeholder="Write your response to the staff member..."
+        rows={1}
+        placeholder="Write a response..."
+        className="rv-composer-input chat-scroll"
         aria-label="Write a response to the staff member"
       />
       <button
@@ -1143,74 +1226,84 @@ export default function AdminDashboard() {
         onClick={() => submitResponse('')}
         disabled={updating || !responseText.trim()}
         aria-busy={updating}
-        className={`inline-flex shrink-0 items-center justify-center gap-2 self-end rounded-xl bg-[var(--primary)] px-5 py-2.5 text-[13px] font-semibold text-white shadow-[var(--shadow-soft)] zoom-hover hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+        className={`rv-send-btn zoom-hover ${FOCUS_RING}`}
       >
         {updating ? (
           <span className="spinner" aria-hidden="true" />
         ) : (
-          <Send className="h-4 w-4" aria-hidden="true" />
+          <>
+            <Send className="h-[15px] w-[15px]" strokeWidth={2.2} aria-hidden="true" />
+            Send
+          </>
         )}
-        Send
       </button>
     </div>
   )
 
   const renderConversationList = (suggestion: Suggestion) => {
-    const visibleResponses = conversationExpanded || responses.length <= 3 ? responses : responses.slice(-3)
     const formatStamp = (value: string) =>
-      new Date(value).toLocaleString('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-      })
+      new Date(value)
+        .toLocaleString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true
+        })
+        .replace(/\b(am|pm)\b/i, match => match.toUpperCase())
     if (responsesLoading) {
       return (
-        <p className="flex items-center justify-center gap-2 py-6 text-[11px] text-[var(--text-secondary)]">
+        <div className="rv-conversation-state">
           <span className="spinner" aria-hidden="true" />
           Loading conversation...
-        </p>
+        </div>
       )
     }
     if (responses.length === 0) {
       return (
-        <p className="py-6 text-center text-[11.5px] text-[var(--text-muted)]">
+        <div className="rv-conversation-state">
           No replies yet. Management will review this soon.
-        </p>
+        </div>
       )
     }
+    const visibleResponses = showAllChat ? responses : responses.slice(-RECENT_CHAT_COUNT)
     return (
-      <div className="chat-scroll min-h-[180px] max-h-[58vh] overflow-y-auto pr-1">
-        <div className="relative space-y-3">
-          <span className="absolute bottom-3 left-3 top-3 w-px bg-[var(--border-light)]" aria-hidden="true" />
+      <div className="rv-conversation-scroll chat-scroll">
+        <div className="rv-chat-timeline" role="list" aria-label="Conversation messages">
           {visibleResponses.map((response) => {
             const isStaff = response.author_role === 'staff' || (!response.author_role && !response.admin_id)
             const name = isStaff
               ? (suggestion.anonymous ? 'Anonymous' : (suggestion.submitter_name || 'Staff'))
               : 'Management'
+            const palette = isStaff
+              ? { accent: '#F29C22', avatar: '#F29C22', card: '#FDEFDF', border: '#F4DFC8', name: '#242424' }
+              : { accent: '#2A7B5E', avatar: '#226042', card: '#E8EEE5', border: '#D8E4D8', name: '#1D6A4B' }
+            const stamp = formatStamp(response.created_at)
+            const metaLabel = `${name}, ${stamp}`
             return (
-              <div key={response.id} className="relative pl-7">
-                <span
-                  className={`absolute left-[6px] top-3 h-3 w-3 rounded-full border-2 bg-[var(--surface)] ${isStaff ? 'border-[#E2A33C]' : 'border-[var(--success)]'}`}
-                  aria-hidden="true"
-                />
-                <div className="flex items-start gap-2.5">
-                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white ${isStaff ? 'bg-[#E2A33C]' : 'bg-[var(--success)]'}`}>
-                    <UserRound className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <div className={`min-w-0 flex-1 rounded-2xl px-4 py-2.5 ${isStaff ? 'bg-[#FBF0DE]' : 'bg-[#E9F1E6]'}`}>
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="min-w-0 text-[11.5px] leading-snug">
-                        <span className={`font-bold ${isStaff ? 'text-[var(--gold-ink)]' : 'text-[var(--success-ink)]'}`}>{name}</span>
-                        <span className="font-normal text-[var(--text-muted)]"> · {formatStamp(response.created_at)}</span>
-                      </p>
-                    </div>
-                    <p className="mt-1 whitespace-pre-wrap break-words text-[12.5px] leading-relaxed text-[var(--text-secondary)] [overflow-wrap:anywhere]">
-                      {response.response_text}
+              <div
+                key={response.id}
+                className={`rv-chat-item ${isStaff ? 'rv-chat-item--staff' : 'rv-chat-item--management'}`}
+                role="listitem"
+                aria-label={metaLabel}
+              >
+                <div className="rv-chat-rail" aria-hidden="true">
+                  <span className="rv-chat-dot" style={{ borderColor: palette.accent }} />
+                </div>
+                <span className="rv-chat-avatar" style={{ backgroundColor: palette.avatar }} aria-hidden="true">
+                  <UserRound className="h-6 w-6" strokeWidth={2.25} />
+                </span>
+                <div className="rv-chat-card" style={{ backgroundColor: palette.card, borderColor: palette.border }}>
+                  <div className="rv-chat-card-head">
+                    <p className="rv-chat-card-meta">
+                      <strong className="rv-chat-card-name" style={{ color: palette.name }}>{name}</strong>
+                      <span aria-hidden="true">·</span>
+                      <time dateTime={response.created_at}>{stamp}</time>
                     </p>
+                    <MoreHorizontal className="rv-chat-more" aria-hidden="true" />
                   </div>
+                  <p className="rv-chat-card-text">{response.response_text}</p>
                 </div>
               </div>
             )
@@ -1797,245 +1890,307 @@ export default function AdminDashboard() {
           {showDetailModal && selectedSuggestion && (() => {
             const s = selectedSuggestion
             const desc = s.description || ''
-            const paragraphs = desc.split(/\n\s*\n+/).map((p) => p.trim()).filter(Boolean)
-            const paraCount = Math.max(1, paragraphs.length)
-            const isLongDesc = paraCount >= 2 || desc.length > 220 || (desc.match(/\n/g) || []).length >= 3
-            const isHugeDesc = desc.length > 1000 || paraCount >= 5
             const isClosed = Boolean(s.closed_at)
-            const statusPillTone =
-              s.status === 'rejected'
-                ? 'border-[var(--status-rejected-border)] bg-[var(--status-rejected-bg)] text-[var(--status-rejected-ink)]'
-                : s.status === 'submitted'
-                  ? 'border-[var(--status-review-border)] bg-[var(--status-review-bg)] text-[var(--status-review-ink)]'
-                  : 'border-[var(--status-accepted-border)] bg-[var(--status-accepted-bg)] text-[var(--status-accepted-ink)]'
-            const closeDesc = () => {
-              setDescExpanded(false)
-              requestAnimationFrame(() => descToggleRef.current?.focus())
+            const assignmentChanged = pendingAssignee !== (s.assigned_to || '')
+            const isDecision = pendingStatus === 'accepted' || pendingStatus === 'rejected'
+            const needsReason = isDecision && !responseText.trim()
+            const canConfirm = !updating && (assignmentChanged || Boolean(pendingStatus)) && !needsReason
+            const assigneeOptions = assigneeOptionsFor(s.assigned_to)
+            const assignMenuOptions = [
+              { id: '', name: 'Unassigned', detail: 'No assistant assigned' },
+              ...assigneeOptions.map(admin => ({
+                id: admin.user_id,
+                name: admin.display_name || admin.user_id.slice(0, 8),
+                detail: admin.role === 'assistant' ? 'Assistant' : admin.role === 'superadmin' ? 'Superadmin' : 'Team member'
+              }))
+            ]
+            const selectedAssignee = assigneeOptions.find(admin => admin.user_id === pendingAssignee)
+            const assignLabel = selectedAssignee
+              ? selectedAssignee.display_name || selectedAssignee.user_id.slice(0, 8)
+              : 'Assign your assistant'
+            const getAssigneeInitials = (name: string, id: string) => {
+              const parts = name.trim().split(/\s+/).filter(Boolean)
+              if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+              return (parts[0]?.slice(0, 2) || id.slice(0, 2)).toUpperCase()
             }
+            const openAssignMenu = (preferLast = false) => {
+              const selectedIndex = assignMenuOptions.findIndex(option => option.id === pendingAssignee)
+              const initialIndex = selectedIndex >= 0 ? selectedIndex : 0
+              assignOptionRefs.current = []
+              assignMenuOpenRef.current = true
+              setAssignActiveIndex(preferLast ? assignMenuOptions.length - 1 : initialIndex)
+              setAssignMenuOpen(true)
+            }
+            const selectAssignee = (id: string) => {
+              setPendingAssignee(id)
+              closeAssignMenu(true)
+            }
+            const handleAssignMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                event.stopPropagation()
+                closeAssignMenu(true)
+                return
+              }
+              if (event.key === 'Tab') {
+                event.preventDefault()
+                closeAssignMenu(true)
+                return
+              }
+              if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+              event.preventDefault()
+              const lastIndex = assignMenuOptions.length - 1
+              let nextIndex = assignActiveIndex
+              if (event.key === 'ArrowDown') nextIndex = assignActiveIndex >= lastIndex ? 0 : assignActiveIndex + 1
+              if (event.key === 'ArrowUp') nextIndex = assignActiveIndex <= 0 ? lastIndex : assignActiveIndex - 1
+              if (event.key === 'Home') nextIndex = 0
+              if (event.key === 'End') nextIndex = lastIndex
+              setAssignActiveIndex(nextIndex)
+            }
+            const renderStatusButton = (option: (typeof ACTION_STATUS_OPTIONS)[number]) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setPendingStatus(option.value)}
+                disabled={updating}
+                aria-pressed={pendingStatus === option.value}
+                className={`rv-status-btn rv-status-btn--${option.value} zoom-hover ${pendingStatus === option.value ? 'is-selected' : ''} ${FOCUS_RING}`}
+                style={{ backgroundColor: option.color }}
+              >
+                {option.label}
+              </button>
+            )
             return (
               <div
-                className="modal-backdrop bg-[rgba(246,244,238,0.55)]"
+                className="review-modal-backdrop"
                 onClick={(event) => {
                   if (event.target === event.currentTarget) closeSuggestion()
                 }}
               >
                 <div
-                  className="modal-panel detail-modal w-full max-w-[980px] !bg-[var(--surface)]"
-                  style={{ height: 'min(94vh, 920px)', borderRadius: 28 }}
+                  ref={detailDialogRef}
+                  className="popup-wrapper"
                   role="dialog"
                   aria-modal="true"
                   aria-labelledby="suggestion-detail-title"
                 >
-                  <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-8 sm:py-7">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-start gap-3.5">
-                        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#F1ECDF] text-[var(--primary)]">
-                          <Lightbulb className="h-6 w-6" aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0 pt-0.5">
-                          <p className="text-[12.5px] font-semibold text-[var(--primary)]">
-                            Suggestion Review <span className="font-normal text-[var(--text-muted)]">• {s.reference_number}</span>
-                          </p>
-                          <h2 id="suggestion-detail-title" className="mt-0.5 break-words text-[22px] font-bold leading-tight tracking-tight text-[var(--text-primary)] [overflow-wrap:anywhere]">
-                            {s.title}
-                          </h2>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2 pt-0.5">
-                        <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-semibold ${statusPillTone}`}>
-                          <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-                          {STATUS_LABELS[s.status]}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={closeSuggestion}
-                          aria-label="Close suggestion details"
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] zoom-hover hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] ${FOCUS_RING}`}
-                        >
-                          <X className="h-5 w-5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
+                  <button
+                    type="button"
+                    onClick={closeSuggestion}
+                    aria-label="Close suggestion review"
+                    title="Close suggestion review"
+                    className={`rv-close-btn zoom-hover ${FOCUS_RING}`}
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <div className="main-panel">
+                    <header className="review-header-card">
+                      <h2 id="suggestion-detail-title" className="rv-title" title={s.title}>{s.title}</h2>
+                      <span className="rv-status-text">{REVIEW_STATUS_LABELS[s.status]}</span>
+                      <p className="rv-reference">{s.reference_number}</p>
+                      <p className="rv-meta">
+                        <span>Submitted by {s.anonymous ? 'Anonymous' : (s.submitter_name || 'Named staff')}</span>
+                        <span>{formatReviewTimestamp(s.created_at)}</span>
+                        <span>{categoryLabels[s.category] || 'Other'}</span>
+                        <span>Routed to {getDirectedNames(s.directed_to)}</span>
+                      </p>
+                    </header>
 
-                    <div className="mt-5 grid grid-cols-2 gap-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] px-1 py-4 sm:grid-cols-[1fr_1fr_1.45fr_1fr] sm:divide-x sm:divide-[var(--border-subtle)]">
-                      <div className="flex items-start gap-2.5 px-4">
-                        <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-                        <div className="min-w-0">
-                          <p className="text-[10.5px] text-[var(--text-muted)]">Submitted by</p>
-                          <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
-                            {s.anonymous ? 'Anonymous' : (s.submitter_name || 'Named staff')}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-start gap-2.5 px-4">
-                        <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-                        <div className="min-w-0">
-                          <p className="text-[10.5px] text-[var(--text-muted)]">Submitted on</p>
-                          <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{formatDate(s.created_at)}</p>
-                        </div>
-                      </div>
-                      <div className="flex items-start gap-2.5 px-4">
-                        <LayoutGrid className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-                        <div className="min-w-0">
-                          <p className="text-[10.5px] text-[var(--text-muted)]">Category</p>
-                          <p className="whitespace-nowrap text-[13px] font-semibold text-[var(--text-primary)]">{categoryLabels[s.category] || 'Other'}</p>
-                        </div>
-                      </div>
-                      <div className="flex items-start gap-2.5 px-4">
-                        <Star className={`mt-0.5 h-4 w-4 shrink-0 ${s.priority ? 'fill-[var(--gold)] text-[var(--gold)]' : 'text-[var(--text-muted)]'}`} aria-hidden="true" />
-                        <div className="min-w-0">
-                          <p className="text-[10.5px] text-[var(--text-muted)]">Priority</p>
-                          <span
-                            className={`mt-0.5 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${s.priority ? 'bg-[var(--gold-soft)] text-[var(--gold-ink)]' : 'bg-[var(--surface-muted)] text-[var(--text-secondary)]'}`}
-                          >
-                            {s.priority ? 'High' : 'Normal'}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
+                    <section className="review-content-panel">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (updating) return
+                          const previous = s.priority
+                          const next = !previous
+                          setSelectedSuggestion(current => current && current.id === s.id ? { ...current, priority: next } : current)
+                          setSuggestions(current => current.map(item => item.id === s.id ? { ...item, priority: next } : item))
+                          void updateSuggestion(s.id, { priority: next }, next ? 'Marked as high priority.' : 'Priority flag removed.').then(saved => {
+                            if (saved) return
+                            setSelectedSuggestion(current => current && current.id === s.id ? { ...current, priority: previous } : current)
+                            setSuggestions(current => current.map(item => item.id === s.id ? { ...item, priority: previous } : item))
+                          })
+                        }}
+                        disabled={updating}
+                        aria-busy={updating}
+                        aria-pressed={s.priority}
+                        aria-label={s.priority ? 'Remove high priority' : 'Mark as high priority'}
+                        title={s.priority ? 'Remove high priority' : 'Mark as high priority'}
+                        className={`rv-star-btn zoom-hover ${s.priority ? 'is-active' : ''} ${FOCUS_RING}`}
+                      >
+                        <Star className="h-[30px] w-[30px] fill-current" aria-hidden="true" />
+                      </button>
 
-                    <div className="mt-5">
-                      <div className="mb-2 flex items-center justify-between gap-3">
-                        <h3 className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-primary)]">
-                          <FileText className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                      <div className="rv-description-block">
+                        <h3 id="suggestion-description-heading" className="rv-section-heading">
                           Full Suggestion Description
                         </h3>
-                      </div>
-                      <div
-                        id={`desc-content-${s.id}`}
-                        className={`rounded-2xl bg-[var(--surface-muted)] px-4 py-3.5 ${descExpanded && isHugeDesc ? 'chat-scroll max-h-[40vh] overflow-y-auto' : ''}`}
-                      >
-                        <p
-                          className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--text-secondary)] [overflow-wrap:anywhere]"
-                          style={isLongDesc && !descExpanded ? { display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflow: 'hidden' } : undefined}
-                        >
-                          {desc || 'No description provided.'}
-                        </p>
-                        {isLongDesc && (
-                          <div className="mt-2 flex justify-end">
-                            <button
-                              ref={descExpanded ? descCloseRef : descToggleRef}
-                              type="button"
-                              aria-expanded={descExpanded}
-                              aria-controls={`desc-content-${s.id}`}
-                              onClick={() => { if (descExpanded) closeDesc(); else setDescExpanded(true) }}
-                              className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1 py-0.5 text-[11.5px] font-semibold text-[var(--primary)] transition-colors hover:underline ${FOCUS_RING}`}
-                            >
-                              {descExpanded ? 'Show less' : 'Read more'}
-                              {descExpanded ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                      {s.resolution_summary && (
-                        <div className="mt-2 rounded-2xl border border-[var(--border-subtle)] px-4 py-3">
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Resolution summary</p>
-                          <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-[var(--text-secondary)] [overflow-wrap:anywhere]">{s.resolution_summary}</p>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="mt-5 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
-                      <div className="min-w-0 space-y-5">
-                        <div>
-                          <div className="mb-2 flex items-center justify-between gap-3">
-                            <h3 className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-primary)]">
-                              <MessageSquare className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                              Conversation History
-                            </h3>
-                            {responses.length > 3 && (
-                              <button
-                                type="button"
-                                onClick={() => setConversationExpanded((value) => !value)}
-                                aria-expanded={conversationExpanded}
-                                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-light)] bg-[var(--surface)] px-3 py-1 text-[11px] font-semibold text-[var(--text-secondary)] zoom-hover hover:bg-[var(--surface-muted)] ${FOCUS_RING}`}
-                              >
-                                {conversationExpanded ? 'Show recent' : 'View all'}
-                                <ListFilter className="h-3.5 w-3.5" aria-hidden="true" />
-                              </button>
-                            )}
-                          </div>
-                          {renderConversationList(s)}
-                        </div>
-
-                        <div>
-                          <h3 className="mb-2 flex items-center gap-2 text-[14px] font-bold text-[var(--text-primary)]">
-                            <Pencil className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-                            Your Response
-                          </h3>
-                          {isClosed ? (
-                            <p className="rounded-xl border border-[var(--border-light)] bg-[var(--surface-muted)] px-3.5 py-2.5 text-[11.5px] text-[var(--text-secondary)]">
-                              This conversation is closed and read-only.
-                            </p>
-                          ) : (
-                            renderComposer('modal')
+                        <div className="rv-description-scroll chat-scroll">
+                          <p className="rv-description-text">{desc || 'No description provided.'}</p>
+                          {s.resolution_summary && (
+                            <div className="rv-resolution">
+                              <p className="rv-resolution-label">Resolution summary</p>
+                              <p className="rv-resolution-text">{s.resolution_summary}</p>
+                            </div>
                           )}
                         </div>
                       </div>
 
-                      <section className="min-w-0 self-start rounded-2xl border border-[var(--border-light)] bg-[var(--surface)] px-4 py-3.5 shadow-[var(--shadow-soft)]">
-                        <div className="flex items-center gap-2">
-                          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-[var(--primary)]">
-                            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-                          </span>
-                          <h3 className="text-[12.5px] font-bold text-[var(--text-primary)]">Management Actions</h3>
-                        </div>
-                        <p className="mt-1 text-[10px] leading-snug text-[var(--text-muted)]">Changes are saved through the existing workflow.</p>
-
-                        <div className="mt-3 space-y-2.5">
-                          <div>
-                            <p className="text-[10.5px] font-semibold text-[var(--text-secondary)]">Routed to</p>
-                            <p className="mt-1 text-[12px] text-[var(--text-primary)]">{getDirectedNames(s.directed_to)}</p>
-                          </div>
-                          <div>
-                            <label htmlFor="modal-assignee" className="text-[10.5px] font-semibold text-[var(--text-secondary)]">Assigned to</label>
-                            <select
-                              id="modal-assignee"
-                              value={s.assigned_to || ''}
-                              onChange={(e) => void updateSuggestion(s.id, { assigned_to: e.target.value || null }, e.target.value ? 'Suggestion reassigned.' : 'Assignment cleared.')}
-                              disabled={updating || !canChangeAssignee}
-                              className="mt-1 w-full rounded-lg border border-[var(--border-light)] bg-[var(--surface-muted)] px-2.5 py-2 text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-border)] focus:bg-[var(--surface)] focus:outline-none disabled:opacity-60"
+                      <div className="rv-conversation-block">
+                        <div className="rv-chat-header">
+                          <h3 id="suggestion-conversation-heading" className="rv-chat-title">
+                            <MessagesSquare className="rv-chat-title-icon" strokeWidth={2.2} aria-hidden="true" />
+                            Conversation History
+                          </h3>
+                          {!responsesLoading && responses.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setShowAllChat(value => !value)}
+                              aria-pressed={showAllChat}
+                              aria-label={showAllChat ? 'Show only recent conversation messages' : 'View all conversation messages'}
+                              title={showAllChat ? 'Show only recent messages' : 'View all messages'}
+                              className={`rv-chat-view-btn ${FOCUS_RING}`}
                             >
-                              <option value="">Unassigned</option>
-                              {assigneeOptionsFor(s.assigned_to).map(admin => (
-                                <option key={admin.user_id} value={admin.user_id}>
-                                  {admin.display_name || admin.user_id.slice(0, 8)}{admin.role === 'assistant' ? ' (Assistant)' : admin.role === 'superadmin' ? ' ?' : ''}
-                                </option>
-                              ))}
-                            </select>
-                            {!canChangeAssignee && (
-                              <p className="mt-1 text-[10px] text-[var(--text-muted)]">Ask an admin/superadmin to allow assistant assignment for your recipient account.</p>
-                            )}
-                          </div>
-                          <div>
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="text-[10.5px] font-semibold text-[var(--text-secondary)]">Mark this as a priority</p>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (updating) return
-                                  const next = !s.priority
-                                  void updateSuggestion(s.id, { priority: next }, next ? 'Marked as high priority.' : 'Priority flag removed.')
-                                }}
-                                disabled={updating}
-                                aria-pressed={s.priority}
-                                aria-label={s.priority ? 'Remove high priority' : 'Mark as high priority'}
-                                title={s.priority ? 'Remove high priority' : 'Mark as high priority'}
-                                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border zoom-hover disabled:opacity-60 ${s.priority ? 'border-[var(--gold)] bg-[var(--gold-soft)] text-[var(--gold-ink)]' : 'border-[var(--border-light)] bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--gold-ink)]'} ${FOCUS_RING}`}
-                              >
-                                <Star className={`h-5 w-5 ${s.priority ? 'fill-current' : ''}`} aria-hidden="true" />
-                              </button>
-                            </div>
-                          </div>
+                              {showAllChat ? 'Show recent' : 'View all'}
+                              <List className="h-[17px] w-[17px]" strokeWidth={2.4} aria-hidden="true" />
+                            </button>
+                          )}
                         </div>
+                        {renderConversationList(s)}
+                      </div>
 
-                        <div className="mt-3 border-t border-[var(--border-subtle)] pt-3">
-                          <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Decision / Status</p>
-                          {renderStatusControls()}
-                        </div>
-                      </section>
-                    </div>
+                      <footer className="rv-composer-row">
+                        {isClosed ? (
+                          <p className="rv-closed-note">This conversation is closed and read-only.</p>
+                        ) : (
+                          renderComposer('modal')
+                        )}
+                      </footer>
+                    </section>
                   </div>
+
+                  <aside className="action-panel" aria-label="Suggestion actions">
+                    <p className="rv-action-heading">ACTION</p>
+
+                    <div className="rv-assign" ref={assignDropdownRef}>
+                      <button
+                        ref={assignTriggerRef}
+                        type="button"
+                        id="modal-assignee"
+                        aria-haspopup="listbox"
+                        aria-expanded={assignMenuOpen}
+                        aria-controls={assignMenuOpen ? 'modal-assignee-menu' : undefined}
+                        disabled={updating || !canChangeAssignee}
+                        title={!canChangeAssignee ? 'Ask an admin/superadmin to allow assistant assignment for your recipient account.' : undefined}
+                        onClick={() => {
+                          if (assignMenuOpen) {
+                            closeAssignMenu(true)
+                          } else {
+                            openAssignMenu()
+                          }
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                            event.preventDefault()
+                            if (!assignMenuOpen) openAssignMenu(event.key === 'ArrowUp')
+                          }
+                        }}
+                        className={`rv-assign-trigger ${assignMenuOpen ? 'is-open' : ''} ${FOCUS_RING}`}
+                      >
+                        <span className="rv-assign-icon" aria-hidden="true">
+                          <UserPlus className="h-[16px] w-[16px]" strokeWidth={2.2} />
+                        </span>
+                        <span className="rv-assign-copy">
+                          <span className="rv-assign-caption">Assistant assignment</span>
+                          <span className={`rv-assign-value ${selectedAssignee ? '' : 'is-placeholder'}`}>
+                            {assignLabel}
+                          </span>
+                        </span>
+                        <span className="rv-assign-chevron" aria-hidden="true">
+                          <ChevronDown />
+                        </span>
+                      </button>
+
+                      {assignMenuOpen && (
+                        <div
+                          id="modal-assignee-menu"
+                          role="listbox"
+                          aria-label="Assign your assistant"
+                          className="rv-assign-menu"
+                          onKeyDown={handleAssignMenuKeyDown}
+                        >
+                          {assignMenuOptions.map((option, index) => {
+                            const isSelected = pendingAssignee === option.id
+                            return (
+                              <button
+                                key={option.id || 'unassigned'}
+                                ref={element => {
+                                  assignOptionRefs.current[index] = element
+                                }}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                tabIndex={assignActiveIndex === index ? 0 : -1}
+                                onMouseEnter={() => setAssignActiveIndex(index)}
+                                onClick={() => selectAssignee(option.id)}
+                                className={`rv-assign-option ${isSelected ? 'is-selected' : ''} ${assignActiveIndex === index ? 'is-active' : ''}`}
+                              >
+                                <span className="rv-assign-option-avatar" aria-hidden="true">
+                                  {option.id ? getAssigneeInitials(option.name, option.id) : <UserRound className="h-[13px] w-[13px]" />}
+                                </span>
+                                <span className="rv-assign-option-copy">
+                                  <span className="rv-assign-option-label">{option.name}</span>
+                                  <span className="rv-assign-option-desc">{option.detail}</span>
+                                </span>
+                                {isSelected && <Check className="rv-assign-option-check" aria-hidden="true" />}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {isClosed ? (
+                      <div className="rv-action-closed">
+                        <p>This suggestion has been closed. Reopen it to continue the conversation or change its status.</p>
+                        <button
+                          type="button"
+                          onClick={() => void reopenSuggestion()}
+                          disabled={updating}
+                          className={`rv-reopen-btn zoom-hover ${FOCUS_RING}`}
+                        >
+                          {updating ? 'Reopening...' : 'Reopen Suggestion'}
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="rv-status-label">Status</p>
+                        <div className="rv-status-rows">
+                          <div className="rv-status-row rv-status-row--top">
+                            {ACTION_STATUS_OPTIONS.slice(0, 2).map(renderStatusButton)}
+                          </div>
+                          <div className="rv-status-row rv-status-row--bottom">
+                            {ACTION_STATUS_OPTIONS.slice(2).map(renderStatusButton)}
+                          </div>
+                        </div>
+                        {needsReason && (
+                          <p className="rv-helper-note">
+                            Add an explanation in the response box before confirming this decision.
+                          </p>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void confirmActions()}
+                          disabled={!canConfirm}
+                          aria-busy={updating}
+                          title={needsReason ? 'Add an explanation in the response box first.' : undefined}
+                          className={`rv-confirm-btn zoom-hover ${FOCUS_RING}`}
+                        >
+                          {updating ? 'Confirming...' : 'Confirm'}
+                        </button>
+                      </>
+                    )}
+                  </aside>
                 </div>
               </div>
             )
