@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -6,11 +6,15 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
+  List,
   ListChecks,
   Lock,
+  MessagesSquare,
+  MoreHorizontal,
   Search,
   Send,
   ShieldCheck,
+  UserRound,
   X,
 } from 'lucide-react'
 import Navbar from '../components/Navbar'
@@ -23,6 +27,20 @@ import { useSuggestionTracker } from '../hooks/useSuggestionTracker'
 import type { TrackedSuggestion } from '../hooks/useSuggestionTracker'
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]'
+const RECENT_CHAT_COUNT = 5
+
+function formatStamp(value: string) {
+  return new Date(value)
+    .toLocaleString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    })
+    .replace(/\b(am|pm)\b/i, match => match.toUpperCase())
+}
 
 type StepState = 'done' | 'current' | 'upcoming' | 'rejected'
 
@@ -85,6 +103,7 @@ export default function StaffWorkspace() {
 
   const initialReference = (searchParams.get('ref') || '').trim().toUpperCase()
   const lastAppliedReference = useRef('')
+  const [showAllChat, setShowAllChat] = useState(false)
 
   const applyFound = useCallback((found: TrackedSuggestion) => {
     lastAppliedReference.current = found.reference_number
@@ -125,7 +144,7 @@ export default function StaffWorkspace() {
   }
 
   const renderSearchCard = () => (
-    <section className="flex flex-col gap-4 rounded-[20px] border border-[#DDE6E6] bg-white p-5 shadow-[0_16px_40px_rgba(15,40,40,0.06)] sm:p-6">
+    <section className="sw-card flex flex-col gap-4 p-5 sm:p-6">
       <div className="flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F1F0] text-[#478F8C]">
           <Search className="h-5 w-5" aria-hidden="true" />
@@ -174,7 +193,7 @@ export default function StaffWorkspace() {
   )
 
   const renderInfoCard = () => (
-    <section className="flex flex-col gap-4 rounded-[20px] border border-[#DDE6E6] bg-white p-5 shadow-[0_16px_40px_rgba(15,40,40,0.06)] sm:p-6">
+    <section className="sw-card flex flex-col gap-4 p-5 sm:p-6">
       <div>
         <h2 className="text-base font-semibold text-[#252525]">What you can do here</h2>
         <p className="mt-0.5 text-[13px] leading-relaxed text-[#596464]">
@@ -206,15 +225,15 @@ export default function StaffWorkspace() {
   )
 
   const renderSuggestionHeader = (s: TrackedSuggestion) => (
-    <header className="relative flex h-auto min-h-[88px] shrink-0 items-start justify-between gap-3 rounded-[18px] bg-white px-4 py-3 text-left sm:gap-5 sm:px-5 sm:py-3.5 lg:h-[14%]">
+    <header className="sw-card sw-card--header sw-suggestion-header relative flex h-auto shrink-0 items-start justify-between gap-3 text-left sm:gap-4">
       <div className="flex min-w-0 flex-1 flex-col self-stretch">
-        <h2 className="line-clamp-2 break-words text-left text-[20px] font-bold leading-tight tracking-[-0.01em] text-[#252525] [overflow-wrap:anywhere] sm:text-[23px]">
+        <h2 className="line-clamp-2 break-words text-left text-[18px] font-bold leading-tight tracking-[-0.01em] text-[#252525] [overflow-wrap:anywhere] sm:text-[20px]">
           {s.title}
         </h2>
-        <p className="mt-0.5 text-[11px] font-normal tracking-[0.02em] text-[#596464] sm:text-[12px]">
+        <p className="mt-0.5 text-[11px] font-normal tracking-[0.02em] text-[#596464]">
           {s.reference_number}
         </p>
-        <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-0.5 pt-2 text-[10.5px] leading-snug text-[#596464] sm:text-[11px]">
+        <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-0.5 pt-1 text-[10.5px] leading-snug text-[#596464]">
           <span>
             Submitted
             <strong className="ml-1 font-semibold text-[#252525]">{formatDate(s.created_at)}</strong>
@@ -239,41 +258,39 @@ export default function StaffWorkspace() {
   )
 
   const renderDescription = (s: TrackedSuggestion) => (
-    <section className="relative flex h-[clamp(120px,24vh,190px)] shrink-0 flex-col overflow-hidden rounded-t-[18px] rounded-br-[18px] bg-white lg:h-[clamp(125px,34%,270px)]">
-      <div className="flex shrink-0 items-center justify-start px-5 pb-1.5 pt-3 sm:px-8 sm:pt-4">
-        <h3 className="text-left text-[18px] font-semibold leading-tight text-[#252525] sm:text-[22px]">
-          Full Suggestion Description
-        </h3>
-      </div>
-      <div className="chat-scroll min-h-0 flex-1 overflow-y-auto px-5 pb-3 sm:px-8">
-        <p className="max-w-[920px] whitespace-pre-wrap break-words text-left text-[13px] leading-relaxed text-[#252525] [overflow-wrap:anywhere] sm:text-[14px]">
+    <div className="rv-description-block">
+      <h3 className="rv-section-heading">
+        Full Suggestion Description
+      </h3>
+      <div className="rv-description-scroll chat-scroll">
+        <p className="rv-description-text">
           {s.description || 'No description provided.'}
         </p>
         {s.resolution_summary && (
-          <p className="mt-4 max-w-[820px] rounded-xl border border-[#DDE6E6] bg-[#F4F8F8] px-4 py-2 text-[11.5px] leading-relaxed text-[#4E5D5D]">
-            <span className="font-semibold text-[#478F8C]">Resolution summary: </span>
-            {s.resolution_summary}
-          </p>
+          <div className="rv-resolution">
+            <p className="rv-resolution-label">Resolution summary</p>
+            <p className="rv-resolution-text">{s.resolution_summary}</p>
+          </div>
         )}
       </div>
-    </section>
+    </div>
   )
 
   const renderProgress = (s: TrackedSuggestion) => {
     const steps = getProgressSteps(s.status as SuggestionStatus, s.closed_at)
     return (
-      <section className="flex min-h-0 w-full flex-col items-center overflow-y-auto rounded-[16px] bg-white px-4 py-3.5 lg:h-full">
-        <h3 className="shrink-0 text-center text-[18px] font-extrabold uppercase leading-none tracking-[0.02em] text-[#478F8C] sm:text-[21px]">
+      <section className="sw-card sw-card--progress flex min-h-0 w-full flex-col items-center">
+        <h3 className="shrink-0 text-center text-[16px] font-extrabold uppercase leading-none tracking-[0.02em] text-[#478F8C] sm:text-[18px]">
           Progress
         </h3>
-        <div className="my-auto flex w-full flex-col items-center pt-3">
+        <div className="my-auto flex w-full flex-col items-center pt-2">
         <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold text-white ${getStatusTone(s.status)}`}>
           <span className="h-1.5 w-1.5 rounded-full bg-white/85" aria-hidden="true" />
           {STATUS_LABELS[s.status as SuggestionStatus] || s.status}
         </span>
-        <ol className="mt-3 flex w-full max-w-[300px] flex-col gap-0">
+        <ol className="mt-2 flex w-full max-w-[300px] flex-col gap-0">
           {steps.map((step, index) => (
-            <li key={step.label} className="relative flex gap-3 pb-3 last:pb-0">
+            <li key={step.label} className="relative flex gap-3 pb-2 last:pb-0">
               {index < steps.length - 1 && (
                 <span
                   className={`absolute left-[11px] top-6 h-[calc(100%-1.5rem)] w-0.5 ${step.state === 'done' ? 'bg-[#478F8C]' : 'bg-[#DADADA]'}`}
@@ -300,15 +317,15 @@ export default function StaffWorkspace() {
                 )}
               </span>
               <div className="min-w-0 pt-0.5">
-                <p className={`text-[12px] font-semibold ${step.state === 'upcoming' ? 'text-[#8A8A8A]' : 'text-[#252525]'}`}>
+                <p className={`text-[11.5px] font-semibold ${step.state === 'upcoming' ? 'text-[#8A8A8A]' : 'text-[#252525]'}`}>
                   {step.label}
                 </p>
-                <p className="mt-0.5 text-[11px] leading-snug text-[#596464]">{step.desc}</p>
+                <p className="mt-0.5 text-[10.5px] leading-snug text-[#596464]">{step.desc}</p>
               </div>
             </li>
           ))}
         </ol>
-        <p className="mt-3 shrink-0 text-center text-[10px] leading-snug text-[#8A9494]">
+        <p className="mt-2 shrink-0 text-center text-[10px] leading-snug text-[#8A9494]">
           Last updated {formatDate(s.updated_at)}
         </p>
         </div>
@@ -321,166 +338,191 @@ export default function StaffWorkspace() {
     author: 'staff' | 'management',
     text: string,
     timestamp: string,
-    extra?: { isAccepted?: boolean; isRejected?: boolean; isClarification?: boolean; isStatusUpdate?: boolean }
+    anonymous: boolean,
+    extra?: { isAccepted?: boolean; isRejected?: boolean; isClarification?: boolean }
   ) => {
-    const isManagement = author === 'management'
-    const label = isManagement
-      ? extra?.isClarification
-        ? 'Management · Clarification'
-        : extra?.isStatusUpdate
-          ? 'Management · Status update'
-          : 'Management'
-      : 'You'
-    const tone = isManagement ? 'bg-[#478F8C]' : 'bg-[#91A92A]'
+    const isStaff = author === 'staff'
+    const name = isStaff ? (anonymous ? 'Anonymous' : 'You') : 'Management'
+    const palette = isStaff
+      ? { accent: '#F29C22', avatar: '#F29C22', card: '#FDEFDF', border: '#F4DFC8', name: '#242424' }
+      : { accent: '#2A7B5E', avatar: '#226042', card: '#E8EEE5', border: '#D8E4D8', name: '#1D6A4B' }
+    const stamp = formatStamp(timestamp)
 
     return (
-      <div key={key} className="flex items-start gap-3">
-        <span className={`mt-1.5 h-4 w-4 shrink-0 rounded-full ${tone}`} aria-hidden="true" />
-        <div className={`min-w-0 flex-1 rounded-[20px] px-4 py-2 text-white sm:px-5 ${tone}`}>
-          <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[10px] font-semibold text-white/85">
-            <span className="inline-flex flex-wrap items-center gap-1.5">
-              {label}
+      <div
+        key={key}
+        className={`rv-chat-item ${isStaff ? 'rv-chat-item--staff' : 'rv-chat-item--management'}`}
+        role="listitem"
+        aria-label={`${name}, ${stamp}`}
+      >
+        <div className="rv-chat-rail" aria-hidden="true">
+          <span className="rv-chat-dot" style={{ borderColor: palette.accent }} />
+        </div>
+        <span className="rv-chat-avatar" style={{ backgroundColor: palette.avatar }} aria-hidden="true">
+          <UserRound className="h-6 w-6" strokeWidth={2.25} />
+        </span>
+        <div className="rv-chat-card" style={{ backgroundColor: palette.card, borderColor: palette.border }}>
+          <div className="rv-chat-card-head">
+            <p className="rv-chat-card-meta">
+              <strong className="rv-chat-card-name" style={{ color: palette.name }}>{name}</strong>
               {extra?.isClarification && (
-                <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                <span className="rounded-full bg-[#FFF1DF] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#B36A12]">
                   Action needed
                 </span>
               )}
               {(extra?.isAccepted || extra?.isRejected) && (
-                <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+                    extra.isAccepted ? 'bg-[#E5F8EF] text-[#0F8A57]' : 'bg-[#FBE7E8] text-[#B01F26]'
+                  }`}
+                >
                   {extra.isAccepted ? 'Accepted' : 'Rejected'}
                 </span>
               )}
-            </span>
-            <span className="font-normal text-white/75">{formatDate(timestamp)}</span>
-          </p>
-          <p className="mt-0.5 whitespace-pre-wrap break-words text-[12.5px] leading-snug [overflow-wrap:anywhere]">
-            {text}
-          </p>
+              <span aria-hidden="true">·</span>
+              <time dateTime={timestamp}>{stamp}</time>
+            </p>
+            <MoreHorizontal className="rv-chat-more" aria-hidden="true" />
+          </div>
+          <p className="rv-chat-card-text">{text}</p>
         </div>
       </div>
     )
   }
 
-  const renderConversation = (s: TrackedSuggestion) => (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-b-[18px] bg-white px-4 pb-3 pt-3 sm:px-5 sm:pt-4">
-      <div className="flex shrink-0 items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <h3 className="text-[17px] font-semibold text-[#252525] sm:text-[20px]">Conversation History</h3>
-          <span className="text-[10.5px] text-[#7A8585]">
-            {responses.length} {responses.length === 1 ? 'reply' : 'replies'} · updates automatically
-          </span>
-        </div>
-        {s.needs_staff_reply && !s.closed_at && (
-          <span className="shrink-0 rounded-full bg-[#F29122] px-2.5 py-1 text-[10px] font-semibold text-white">
-            Reply requested
-          </span>
-        )}
-      </div>
+  const renderConversation = (s: TrackedSuggestion) => {
+    const visibleResponses = showAllChat ? responses : responses.slice(-RECENT_CHAT_COUNT)
 
-      <div
-        ref={conversationRef}
-        role="log"
-        aria-live="polite"
-        aria-relevant="additions text"
-        className="chat-scroll mt-2.5 max-h-[42vh] min-h-[120px] flex-1 space-y-2 overflow-y-auto pr-1 lg:max-h-none"
-      >
+    return (
+      <div className="rv-conversation-block">
+        <div className="rv-chat-header">
+          <h3 className="rv-chat-title">
+            <MessagesSquare className="rv-chat-title-icon" strokeWidth={2.2} aria-hidden="true" />
+            Conversation History
+          </h3>
+          {!responsesLoading && responses.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAllChat(value => !value)}
+              aria-pressed={showAllChat}
+              aria-label={showAllChat ? 'Show only recent conversation messages' : 'View all conversation messages'}
+              title={showAllChat ? 'Show only recent messages' : 'View all messages'}
+              className={`rv-chat-view-btn ${FOCUS_RING}`}
+            >
+              {showAllChat ? 'Show recent' : 'View all'}
+              <List className="h-[17px] w-[17px]" strokeWidth={2.4} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
         {responsesLoading ? (
-          <div className="flex items-center gap-3">
-            <span className="h-4 w-4 shrink-0 rounded-full bg-[#478F8C]" aria-hidden="true" />
-            <div className="flex h-11 flex-1 items-center gap-2 rounded-full bg-[#478F8C] px-5 text-[12px] font-medium text-white">
-              <span className="spinner" aria-hidden="true" />
-              Loading conversation...
-            </div>
+          <div className="rv-conversation-state">
+            <span className="spinner" aria-hidden="true" />
+            Loading conversation...
           </div>
         ) : responses.length === 0 ? (
-          <div className="flex items-center gap-3">
-            <span className="h-4 w-4 shrink-0 rounded-full bg-[#478F8C]" aria-hidden="true" />
-            <div className="flex min-h-[44px] flex-1 items-center rounded-full bg-[#478F8C] px-5 py-2.5 text-[12.5px] font-medium text-white">
-              No conversation history yet. Management will review your suggestion soon.
-            </div>
+          <div className="rv-conversation-state">
+            No conversation history yet. Management will review your suggestion soon.
           </div>
         ) : (
-          responses.map((response) => {
-            const isStaff = response.author_role === 'staff'
-            const isAccepted = response.decision === 'accepted'
-            const isRejected = response.decision === 'rejected'
-            const isStatusUpdate = response.response_text.startsWith('Status changed to ')
-            const isClarification = Boolean(response.needs_staff_reply)
-            return renderMessage(
-              response.id,
-              isStaff ? 'staff' : 'management',
-              response.response_text,
-              response.created_at,
-              { isAccepted, isRejected, isClarification, isStatusUpdate }
-            )
-          })
-        )}
-      </div>
-
-      {s.closed_at ? (
-        <p className="mt-2.5 flex h-[38px] shrink-0 items-center gap-2 rounded-full bg-[#DADADA] px-5 text-[12px] font-medium text-[#666666]">
-          <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          This conversation is closed and read-only.
-        </p>
-      ) : (
-        <form onSubmit={handleReply} className="mt-2.5 shrink-0">
-          {s.needs_staff_reply && (
-            <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-[#596464]">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              Management is requesting clarification from you.
-            </p>
-          )}
-          <div className="flex items-stretch gap-3">
-            <label htmlFor="staff-workspace-reply" className="sr-only">Reply to management</label>
-            <textarea
-              id="staff-workspace-reply"
-              rows={1}
-              value={replyText}
-              onChange={(event) => setReplyText(event.target.value)}
-              placeholder="Write your reply..."
-              className="chat-scroll h-[38px] min-h-[38px] flex-1 resize-none overflow-y-auto rounded-[19px] border-0 bg-[#DADADA] px-5 py-2.5 text-[12.5px] leading-snug text-[#1F1F1F] placeholder:text-[#777777] focus:outline-none focus:ring-2 focus:ring-[#59B5E9]"
-            />
-            <button
-              type="submit"
-              disabled={replyLoading || !replyText.trim()}
-              aria-busy={replyLoading}
-              className={`inline-flex h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-[19px] bg-[#59B5E9] px-7 text-[13px] font-medium text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
-            >
-              {replyLoading ? <span className="spinner" aria-hidden="true" /> : <Send className="h-3.5 w-3.5" aria-hidden="true" />}
-              Send
-            </button>
+          <div
+            ref={conversationRef}
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions text"
+            className="rv-conversation-scroll chat-scroll"
+          >
+            <div className="rv-chat-timeline" role="list" aria-label="Conversation messages">
+              {visibleResponses.map((response) => {
+                const isStaff = response.author_role === 'staff'
+                const isAccepted = response.decision === 'accepted'
+                const isRejected = response.decision === 'rejected'
+                const isClarification = Boolean(response.needs_staff_reply)
+                return renderMessage(
+                  response.id,
+                  isStaff ? 'staff' : 'management',
+                  response.response_text,
+                  response.created_at,
+                  s.anonymous,
+                  { isAccepted, isRejected, isClarification }
+                )
+              })}
+            </div>
           </div>
-          {replyError && (
-            <p className="mt-2 flex items-center gap-1 text-[11px] text-[#D9272E]" role="alert">
-              <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-              {replyError}
+        )}
+
+        <footer className="rv-composer-row">
+          {s.closed_at ? (
+            <p className="rv-closed-note flex items-center justify-center gap-2">
+              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              This conversation is closed and read-only.
             </p>
+          ) : (
+            <form onSubmit={handleReply} className="w-full">
+              {s.needs_staff_reply && (
+                <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-[#596464]">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  Management is requesting clarification from you.
+                </p>
+              )}
+              <div className="rv-composer">
+                <label htmlFor="staff-workspace-reply" className="sr-only">Reply to management</label>
+                <textarea
+                  id="staff-workspace-reply"
+                  rows={1}
+                  value={replyText}
+                  onChange={(event) => setReplyText(event.target.value)}
+                  placeholder="Write a response..."
+                  className="rv-composer-input chat-scroll"
+                  aria-label="Write a response to management"
+                />
+                <button
+                  type="submit"
+                  disabled={replyLoading || !replyText.trim()}
+                  aria-busy={replyLoading}
+                  className={`rv-send-btn ${FOCUS_RING}`}
+                >
+                  {replyLoading ? (
+                    <span className="spinner" aria-hidden="true" />
+                  ) : (
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Send
+                </button>
+              </div>
+              {replyError && (
+                <p className="mt-2 flex items-center gap-1 text-[11px] text-[#D9272E]" role="alert">
+                  <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  {replyError}
+                </p>
+              )}
+            </form>
           )}
-        </form>
-      )}
-    </section>
-  )
+        </footer>
+      </div>
+    )
+  }
 
   return (
-    <div className="app-shell flex min-h-screen flex-col">
+    <div className={`app-shell flex min-h-screen flex-col ${suggestion ? 'sw-detail-shell' : ''}`}>
       <Navbar />
 
-      <main id="main-content" className="w-full flex-1">
-        <div className="mx-auto w-full max-w-[1120px] px-4 py-4 sm:px-6 sm:py-6">
-          <header className={`${suggestion ? 'mb-3' : 'mb-5'} flex flex-wrap items-start justify-between gap-3`}>
+      <main id="main-content" className={`sw-stage w-full flex-1 ${suggestion ? 'sw-detail-main' : ''}`}>
+        <div className={suggestion ? 'sw-detail-container mx-auto w-full max-w-[1120px]' : 'mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-6 sm:py-10'}>
+          <header className={suggestion ? 'sw-detail-topbar flex flex-wrap items-start justify-between gap-3' : 'mb-6 flex flex-wrap items-start justify-between gap-3'}>
             {suggestion ? (
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 <Link
                   to="/my-suggestions"
-                  className={`inline-flex items-center gap-1 text-[12px] font-medium text-[#596464] transition hover:text-[#252525] ${FOCUS_RING}`}
+                  className={`inline-flex items-center gap-1 text-[12px] font-medium text-[#C7D6D5] transition hover:text-white ${FOCUS_RING}`}
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   My Suggestions
                 </Link>
-                <span className="hidden h-3.5 w-px bg-[#DADADA] sm:inline-block" aria-hidden="true" />
-                <p className="text-[12px] leading-relaxed text-[#596464]">
+                <span className="hidden h-3.5 w-px bg-white/20 sm:inline-block" aria-hidden="true" />
+                <p className="text-[12px] leading-relaxed text-[#B7C8C7]">
                   Tracking{' '}
-                  <span className="font-mono text-[11px] font-semibold text-[#252525]">
+                  <span className="font-mono text-[11px] font-semibold text-white">
                     {suggestion.reference_number}
                   </span>{' '}
                   · updates automatically
@@ -490,15 +532,15 @@ export default function StaffWorkspace() {
               <div className="min-w-0">
                 <Link
                   to="/my-suggestions"
-                  className={`mb-2 inline-flex items-center gap-1 text-[12px] font-medium text-[#596464] transition hover:text-[#252525] ${FOCUS_RING}`}
+                  className={`mb-2 inline-flex items-center gap-1 text-[12px] font-medium text-[#C7D6D5] transition hover:text-white ${FOCUS_RING}`}
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   My Suggestions
                 </Link>
-                <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[1.7rem]">
+                <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[1.7rem]">
                   Suggestion workspace
                 </h1>
-                <p className="mt-1 max-w-lg text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                <p className="mt-1 max-w-lg text-[13px] leading-relaxed text-[#B7C8C7]">
                   Track progress and reply to management in one place.
                 </p>
               </div>
@@ -523,51 +565,69 @@ export default function StaffWorkspace() {
           )}
 
           {loading ? (
-            <div className="flex h-[min(78vh,820px)] flex-col overflow-hidden rounded-[22px] bg-[#478F8C] p-2 sm:rounded-[26px] sm:p-2.5" aria-hidden="true">
-              <div className="flex min-h-[88px] shrink-0 flex-col rounded-[18px] bg-white px-5 py-3.5 lg:h-[14%]">
+            <div className="sw-suspended" aria-hidden="true">
+              <div className="sw-card sw-card--header flex min-h-[110px] shrink-0 flex-col px-5 py-4 sm:px-6 sm:py-5">
                 <div className="sw-skeleton h-5 w-1/2" />
                 <div className="sw-skeleton mt-2 h-3 w-1/4" />
                 <div className="sw-skeleton mt-auto h-3 w-2/3" />
               </div>
-              <div className="mt-2.5 flex min-h-0 flex-1 flex-col lg:overflow-hidden">
-                <div className="h-[clamp(120px,24vh,190px)] shrink-0 rounded-t-[18px] rounded-br-[18px] bg-white p-5 lg:h-[clamp(125px,34%,270px)]">
-                  <div className="sw-skeleton h-6 w-2/5" />
-                  <div className="sw-skeleton mt-4 h-3 w-full" />
-                  <div className="sw-skeleton mt-2 h-3 w-4/5" />
-                </div>
-                <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,67fr)_minmax(280px,33fr)] lg:overflow-hidden">
-                  <div className="flex min-h-0 flex-col bg-white px-5 pb-4 pt-4">
-                    <div className="sw-skeleton h-5 w-2/5" />
-                    <div className="mt-4 flex items-center gap-3">
-                      <span className="h-4 w-4 shrink-0 rounded-full bg-[#478F8C]/50" />
-                      <div className="h-11 flex-1 rounded-[20px] bg-[#478F8C]/45" />
+              <div className="sw-suspend-grid">
+                <div className="sw-suspend-col">
+                  <div className="sw-rope" />
+                  <div className="sw-tilt sw-tilt--progress">
+                    <div className="sw-card sw-card--progress flex flex-col items-center p-5 sm:p-6">
+                      <div className="sw-skeleton h-5 w-1/2" />
+                      <div className="sw-skeleton mt-4 h-5 w-2/5 rounded-full" />
+                      <div className="sw-skeleton mt-4 h-10 w-full" />
+                      <div className="sw-skeleton mt-3 h-10 w-full" />
+                      <div className="sw-skeleton mt-3 h-10 w-4/5" />
                     </div>
-                    <div className="mt-2.5 flex items-center gap-3">
-                      <span className="h-4 w-4 shrink-0 rounded-full bg-[#91A92A]/50" />
-                      <div className="h-11 w-3/4 rounded-[20px] bg-[#91A92A]/45" />
-                    </div>
-                    <div className="sw-skeleton mt-auto h-[38px] w-full rounded-full" />
                   </div>
-                  <div className="flex min-h-0 flex-col bg-[#478F8C] pl-1.5 pt-1.5 lg:pl-2 lg:pt-2">
-                    <div className="flex min-h-0 flex-1 flex-col items-center rounded-[16px] bg-white p-5">
-                      <div className="sw-skeleton h-6 w-1/2" />
-                      <div className="sw-skeleton mt-3 h-5 w-2/5 rounded-full" />
-                      <div className="sw-skeleton mt-5 h-12 w-full" />
-                      <div className="sw-skeleton mt-3 h-12 w-full" />
+                </div>
+                <div className="sw-suspend-col">
+                  <div className="sw-rope" />
+                  <div className="sw-tilt sw-tilt--main">
+                    <div className="sw-card sw-card--main">
+                      <div className="sw-detail-panel">
+                        <div className="sw-skeleton h-6 w-2/5" />
+                        <div className="sw-skeleton mt-4 h-3 w-full" />
+                        <div className="sw-skeleton mt-2 h-3 w-5/6" />
+                        <div className="sw-skeleton mt-2 h-3 w-3/4" />
+                        <div className="sw-skeleton mt-7 h-5 w-2/5" />
+                        <div className="mt-4 flex items-center gap-3">
+                          <span className="h-4 w-4 shrink-0 rounded-full bg-[#2A7B5E]/50" />
+                          <div className="h-9 flex-1 rounded-[5px] bg-[#E8EEE5]" />
+                        </div>
+                        <div className="mt-2.5 flex items-center gap-3">
+                          <span className="h-4 w-4 shrink-0 rounded-full bg-[#F29C22]/50" />
+                          <div className="h-9 w-3/4 rounded-[5px] bg-[#FDEFDF]" />
+                        </div>
+                        <div className="sw-skeleton mt-5 h-[44px] w-full rounded-[14px]" />
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
           ) : suggestion ? (
-            <div className="flex h-[min(78vh,820px)] flex-col overflow-hidden rounded-[22px] bg-[#478F8C] p-2 shadow-[0_20px_60px_rgba(0,0,0,0.16)] sm:rounded-[26px] sm:p-2.5">
+            <div className="sw-suspended">
               {renderSuggestionHeader(suggestion)}
-              <div className="chat-scroll mt-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
-                {renderDescription(suggestion)}
-                <div className="grid min-h-0 flex-1 grid-cols-1 bg-[#478F8C] lg:grid-cols-[minmax(0,67fr)_minmax(280px,33fr)] lg:overflow-hidden">
-                  {renderConversation(suggestion)}
-                  <div className="flex min-h-0 flex-col bg-[#478F8C] pl-1.5 pt-1.5 lg:pl-2 lg:pt-2">
+              <div className="sw-suspend-grid">
+                <div className="sw-suspend-col">
+                  <div className="sw-rope" aria-hidden="true" />
+                  <div className="sw-tilt sw-tilt--progress">
                     {renderProgress(suggestion)}
+                  </div>
+                </div>
+                <div className="sw-suspend-col">
+                  <div className="sw-rope" aria-hidden="true" />
+                  <div className="sw-tilt sw-tilt--main">
+                    <div className="sw-card sw-card--main">
+                      <div className="sw-detail-panel">
+                        {renderDescription(suggestion)}
+                        {renderConversation(suggestion)}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -581,7 +641,7 @@ export default function StaffWorkspace() {
         </div>
       </main>
 
-      <Footer />
+      {!suggestion && <Footer />}
     </div>
   )
 }
